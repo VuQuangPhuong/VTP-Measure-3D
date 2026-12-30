@@ -105,3 +105,35 @@ class MeasureTest {
         assertNull(Alignment.problem(listOf(m("B", Fx.B), m("C", Fx.C), m("E", Fx.E))))
     }
 }
+
+class PipelineTest {
+    private val cam = Vec3(0.0, 0.0, 1.5); private val base = Vec3(3.0, 0.0, 0.0); private val top = Vec3(3.0, 0.0, 3.0)
+    private fun f(i: Int, hit: Vec3?, ray: Vec3 = top - cam, block: String? = null) = AimFrame(i * 33_000_000L, cam, ray, hit?.let { Hit(it, cam.dist(it), HitKind.DEPTH) }, blockReason = block)
+
+    @Test fun `dinh cot khong co be mat van do duoc theo phuong dung va ghi ro la diem chieu`() {
+        val p = AimPipeline(); var r: AimResult? = null; repeat(20) { r = p.step(f(it, null), ConstraintKind.VERTICAL, base, null) }
+        val pl = r!!.state.placement!!; assertTrue(pl.pos.dist(top) < 1e-9); assertEquals(PointSource.CONSTRAINED, pl.source); assertEquals(HitKind.NONE, pl.hit); assertNull(r.shiftM)
+    }
+
+    @Test fun `tia lot ra nen xa thi khong luu diem tho sai`() {
+        val far = cam + (top - cam) * 4.0; val p = AimPipeline(); var r: AimResult? = null; repeat(20) { r = p.step(f(it, far), ConstraintKind.VERTICAL, base, null) }
+        val pl = r!!.state.placement!!; assertEquals(pl.pos, pl.rawPos); assertNull(r.shiftM)
+        val near = AimPipeline(); repeat(20) { r = near.step(f(it, top + Vec3(0.03, 0.0, 0.0)), ConstraintKind.VERTICAL, base, null) }; assertEquals(0.03, r!!.shiftM!!, 1e-6); assertEquals(3.03, r.state.placement!!.rawPos.x, 1e-9)
+    }
+
+    @Test fun `mat bam hoac ngam lech thi khong co diem du kien`() {
+        val p = AimPipeline(); repeat(20) { p.step(f(it, top), ConstraintKind.VERTICAL, base, null) }
+        assertNull(p.step(f(20, top, block = "Mất bám vị trí"), ConstraintKind.VERTICAL, base, null).state.placement)
+        assertNull(p.step(f(21, top, Vec3(3.0, 2.0, 0.0)), ConstraintKind.VERTICAL, base, null).state.placement); assertNull(p.step(f(22, top), ConstraintKind.VERTICAL, base, null).state.placement)
+    }
+
+    @Test fun `doi YUV va xoay khop phep bien doi diem anh`() {
+        val w = 8; val h = 6; val y = ByteArray(w * h) { (it * 5).toByte() }; val uv = ByteArray(4 * 3) { 128.toByte() }
+        val im = vn.vtp.measure3d.core.photo.Yuv(w, h, y, uv, uv, w, 4, 1)
+        for (deg in listOf(0, 90, 180, 270)) {
+            val r = im.toRaster(deg); val (t, nw, nh) = vn.vtp.measure3d.core.photo.SensorTransform.rotate(deg, w, h); assertEquals(nw to nh, r.w to r.h)
+            for (sy in 0 until h) for (sx in 0 until w) { val q = t.apply(Vec2(sx + 0.5, sy + 0.5)); assertEquals("$deg", sy * w * 5 + sx * 5 and 255, r[q.x.toInt(), q.y.toInt()] and 255) }
+        }
+        val red = vn.vtp.measure3d.core.photo.Yuv(2, 2, ByteArray(4) { 76 }, byteArrayOf(85), byteArrayOf(255.toByte()), 2, 1, 1).toRaster(0)[0, 0]; assertTrue(((red shr 16) and 255) > 250 && ((red shr 8) and 255) < 5 && (red and 255) < 5)
+    }
+}

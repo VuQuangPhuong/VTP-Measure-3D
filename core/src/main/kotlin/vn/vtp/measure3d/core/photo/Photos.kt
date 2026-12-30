@@ -167,7 +167,7 @@ object PhotoDims {
     }
 
     /** Lớp chú thích, tọa độ theo điểm ảnh của ảnh đã lưu. Ảnh gốc không bị đụng tới. */
-    fun place(p: Project, photo: Photo, mode: Mode = Mode.AT_CAPTURE, highlight: String? = null, onlyObject: String? = null): List<PlacedDim> {
+    fun place(p: Project, photo: Photo, mode: Mode = Mode.AT_CAPTURE, highlight: String? = null, onlyObject: String? = null, avoid: List<DoubleArray> = emptyList()): List<PlacedDim> {
         val cam = photo.camera ?: return emptyList()
         val v = view(cam, photo.width, photo.height)
         val specs = shown(p, photo, mode).filter { !it.missing && !it.needsConfirm && drawable(it.dim) && (onlyObject == null || it.dim.objectId == onlyObject) }.mapNotNull { s ->
@@ -176,15 +176,15 @@ object PhotoDims {
             val q = listOf(g.a, g.b, g.lineA, g.lineB).map { v.px(it) ?: return@mapNotNull null }
             DimSpec(d.id, q[0], q[1], q[2], q[3], label(d, p) + if (s.changed) " (đã sửa)" else if (d.addedLater) " (bổ sung)" else "", d.labelShift, highlight == d.id || (highlight != null && highlight == d.objectId), d.status != "Chưa đối chứng" && d.status != "Đã có số đối chứng", if (d.role == DimRole.LENGTH) 0 else 1)
         }
-        return Dims.place(specs, photo.width.toDouble(), photo.height.toDouble(), DimStyle.photo(max(photo.width, photo.height).toDouble()))
+        return Dims.place(specs, photo.width.toDouble(), photo.height.toDouble(), DimStyle.photo(max(photo.width, photo.height).toDouble()), avoid = avoid)
     }
 
-    fun overlay(p: Project, photo: Photo, mode: Mode = Mode.AT_CAPTURE, highlight: String? = null, onlyObject: String? = null): List<Op> =
-        Dims.ops(place(p, photo, mode, highlight, onlyObject), DimStyle.photo(max(photo.width, photo.height).toDouble()))
+    fun overlay(p: Project, photo: Photo, mode: Mode = Mode.AT_CAPTURE, highlight: String? = null, onlyObject: String? = null, avoid: List<DoubleArray> = emptyList()): List<Op> =
+        Dims.ops(place(p, photo, mode, highlight, onlyObject, avoid), DimStyle.photo(max(photo.width, photo.height).toDouble()))
 
     /** Đối tượng tại vị trí chạm: ưu tiên nhãn, rồi tới đoạn gần nhất. */
-    fun pick(p: Project, photo: Photo, at: Vec2, mode: Mode = Mode.AT_CAPTURE): PhotoDim? {
-        val pl = place(p, photo, mode)
+    fun pick(p: Project, photo: Photo, at: Vec2, mode: Mode = Mode.AT_CAPTURE, avoid: List<DoubleArray> = emptyList()): PhotoDim? {
+        val pl = place(p, photo, mode, avoid = avoid)
         val hit = pl.firstOrNull { at.x in it.label[0]..it.label[2] && at.y in it.label[1]..it.label[3] }
             ?: pl.map { it to minOf(segDist(at, it.d1, it.d2), segDist(at, it.spec.a, it.spec.b)) }.minByOrNull { it.second }?.takeIf { it.second < max(photo.width, photo.height) * 0.03 }?.first
         return photo.dims.firstOrNull { it.id == hit?.spec?.id }

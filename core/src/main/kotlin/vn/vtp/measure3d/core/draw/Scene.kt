@@ -170,7 +170,7 @@ object ModelRenderer {
     }
 
     fun perspective(scene: Scene, w: Int, h: Int, yaw: Double = -140.0, pitch: Double = 28.0, zoom: Double = 1.0, target: Vec3 = scene.center): View =
-        View.orbit(target, yaw, pitch, scene.radius / zoom / kotlin.math.sin(Math.toRadians(20.0)) * max(1.0, h.toDouble() / w) * 1.02, w, h)
+        View.orbit(target, yaw, pitch, scene.radius / zoom / kotlin.math.sin(Math.toRadians(20.0)) * max(1.0, h.toDouble() / w) * 0.86, w, h)
 
     fun plan(scene: Scene, w: Int, h: Int, margin: Double, extra: List<Vec3> = emptyList()): View = View.orthoFit(scene.all + extra, -Vec3.UP, Vec3(0.0, 1.0, 0.0), w, h, margin)
 

@@ -48,7 +48,7 @@ class Font(val bytes: ByteArray, val psName: String, val bold: Boolean) {
     fun width(s: String, size: Double) = s.sumOf { advance(glyph(it)) } * size / 1000
 
     companion object {
-        private fun load(n: String, ps: String, bold: Boolean) = Font(DataInputStream(Font::class.java.getResourceAsStream("/fonts/$n")!!).use { it.readBytes() }, ps, bold)
+        private fun load(n: String, ps: String, bold: Boolean) = Font(DataInputStream(Font::class.java.getResourceAsStream("/vtp-phong/$n")!!).use { it.readBytes() }, ps, bold)
         val regular by lazy { load("BeVietnamPro-Regular.ttf", "BeVietnamPro-Regular", false) }
         val bold by lazy { load("BeVietnamPro-Bold.ttf", "BeVietnamPro-Bold", true) }
         fun of(b: Boolean) = if (b) bold else regular
