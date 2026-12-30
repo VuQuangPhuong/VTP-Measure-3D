@@ -46,9 +46,10 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/share_paths" />
         </provider>
 
-        <!-- Gỡ thành phần thư viện không cần: bộ nhận hồ sơ hiệu năng mở cho bên ngoài và bộ nạp phông emoji qua dịch vụ của Google. -->
-        <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver" tools:node="remove" />
-        <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup" android:exported="false" tools:node="merge">
+        <!-- Gỡ thành phần thư viện không cần: bộ nhận hồ sơ hiệu năng mở cho bên ngoài và bộ nạp phông emoji qua dịch vụ của Google.
+             MissingClass: các lớp này đến từ thư viện gián tiếp nên lint không thấy khi biên dịch. -->
+        <receiver android:name="androidx.profileinstaller.ProfileInstallReceiver" tools:ignore="MissingClass" tools:node="remove" />
+        <provider android:name="androidx.startup.InitializationProvider" android:authorities="${applicationId}.androidx-startup" android:exported="false" tools:ignore="MissingClass" tools:node="merge">
             <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove" />
             <meta-data android:name="androidx.profileinstaller.ProfileInstallerInitializer" tools:node="remove" />
         </provider>

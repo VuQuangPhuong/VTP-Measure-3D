@@ -59,7 +59,7 @@ fun HomeScreen(vm: MainViewModel, auth: (String, () -> Unit) -> Unit) {
                 Text("Tạo dự án để bắt đầu đo. Nếu muốn xem trước cách ứng dụng ghi kích thước lên ảnh và dựng mô hình, hãy mở nhà mẫu.", color = C.Soft)
                 Secondary("Mở nhà mẫu (giả lập)", icon = Icons.Cube) { vm.addSample() }
             }
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(vm.projects, key = { it.id }) { e ->
                     val p = e.project
                     if (p == null) CardBox { Text("Dự án không mở được", style = MaterialTheme.typography.titleMedium, color = C.Bad); Text("${e.error}. Dữ liệu có thể đã hỏng hoặc khóa bảo mật của máy đã thay đổi.", style = MaterialTheme.typography.bodySmall); Secondary("Xóa dự án này", color = C.Bad) { deleting = e.id to "dự án không mở được" } }

@@ -29,4 +29,12 @@ Yêu cầu đầy đủ, nguyên văn: `docs/YEU_CAU_GOC.md`.
 
 ## Lệnh
 
-- Kiểm thử lõi: `./gradlew :core:test`
+- Kiểm thử: `./gradlew :core:test :app:testDebugUnitTest`
+- Bản cài thử: `./gradlew :app:assembleThu` (cần `local.properties` trỏ tới Android SDK 37.2)
+- Lint và bản phát hành chưa ký: `./gradlew :app:lintRelease :app:assembleRelease`
+
+## Lưu ý khi sửa
+
+- Không đặt thư mục tài nguyên tên `fonts/` trong `core`: nó che phông của Robolectric.
+- `flush()` chờ ghi đĩa trên luồng chính, nên việc ghi không được chuyển về luồng chính.
+- Phần ARCore không chạy được trong kiểm thử tự động. Mọi thay đổi ở `ArEngine.kt` phải ghi là chưa kiểm chứng tới khi thử trên máy thật.

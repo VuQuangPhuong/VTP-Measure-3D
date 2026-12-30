@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.google.crypto.tink.Aead
 import com.google.crypto.tink.KeysetHandle
@@ -132,7 +133,9 @@ class AppTest {
     }
 
     @Test fun `trang dau, tao du an va cai dat`() {
-        start(); shot("01-trang-dau-rong"); 
+        start(); shot("01-trang-dau-rong")
+        // Nút phải thật sự nhận được chạm, không bị lớp khác che.
+        rule.onNodeWithText("Mở nhà mẫu (giả lập)").performTouchInput { down(center); up() }; await(30000) { vm.projects.size == 1 && vm.busy == null }; vm.delete(vm.projects[0].id); await(8000) { vm.projects.isEmpty() }; 
         // Hộp thoại có ô nhập làm Robolectric không bao giờ rảnh (tái hiện được với AlertDialog + OutlinedTextField chuẩn).
         // Vì vậy tạo dự án trực tiếp; hộp thoại này phải thử trên máy thật.
         vm.create("Khảo sát nhà", "", ""); await(8000) { vm.stack.last() == Screen.Measure }; shot("03-chua-co-quyen")

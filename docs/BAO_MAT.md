@@ -4,7 +4,7 @@
 
 | Nội dung | Cách làm | Mức kiểm tra |
 |---|---|---|
-| Lưu trữ | AES-256-GCM (Tink 1.24), khóa bọc bởi Android Keystore, từ chối chạy nếu Keystore hỏng | Xem mục kết quả trong README |
+| Lưu trữ | AES-256-GCM (Tink 1.24), khóa bọc bởi Android Keystore, từ chối chạy nếu Keystore hỏng | Kiểm thử tự động và máy ảo Android 14 |
 | Tráo tệp | Ngữ cảnh mã hóa gắn mã dự án và loại tệp | Kiểm thử tự động |
 | Mạng | Không có quyền `INTERNET`, bị gỡ chủ động khi hợp nhất manifest | Kiểm tra APK |
 | Sao lưu | `allowBackup=false`, loại trừ khỏi sao lưu đám mây và chuyển máy | Đọc manifest trong APK |
