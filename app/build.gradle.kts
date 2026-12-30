@@ -25,11 +25,17 @@ android {
         }
     }
     buildTypes {
-        debug { applicationIdSuffix = ".thu"; versionNameSuffix = "-thu" }
+        debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-debug" }
         release {
             isMinifyEnabled = true; isShrinkResources = true; isDebuggable = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
+        }
+        // Bản cài thử: giống bản phát hành (tắt gỡ lỗi, rút gọn mã) nhưng ký bằng khóa debug tạm của máy build.
+        create("thu") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".thu"; versionNameSuffix = "-thu"
+            signingConfig = signingConfigs.getByName("debug"); matchingFallbacks += "release"
         }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }

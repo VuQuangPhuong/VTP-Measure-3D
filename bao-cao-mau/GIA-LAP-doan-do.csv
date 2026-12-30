@@ -1,0 +1,19 @@
+﻿Mã đoạn;Khu vực;Đối tượng;Điểm đầu;Điểm cuối;Loại kích thước;Giá trị theo loại;Chiều dài 3D;Chiều dài ngang;Chênh cao;Góc nghiêng (độ);Đơn vị;Số đối chứng;Dụng cụ đối chứng;Nguồn số đo;Trạng thái;Ảnh;Ghi chú
+AB;Tầng trệt / Đầu ngõ và sân;;A;B;Chiều dài;6,0000;6,0000;6,0000;0,0000;0,0000;m;;;Đo AR;Chưa đối chứng;;
+BC;Tầng trệt / Đầu ngõ và sân;Cột C01;B;C;Chiều cao;3,0000;3,0000;0,0000;3,0000;90,0000;m;3,0000;Số giả lập;Chiếu theo ràng buộc;Đã có số đối chứng;P01 P03 P04;
+CD;Tầng trệt / Đầu ngõ và sân;Tường T01;C;D;Chiều rộng;4,0000;4,0000;4,0000;0,0000;0,0000;m;;;Chiếu theo ràng buộc;Chưa đối chứng;P01 P04;
+DE;Tầng trệt / Đầu ngõ và sân;;D;E;Chiều dài;3,0000;3,0000;0,0000;-3,0000;-90,0000;m;;;Đo AR;Chưa đối chứng;;
+EB;Tầng trệt / Đầu ngõ và sân;;E;B;Chiều dài;4,0000;4,0000;4,0000;0,0000;0,0000;m;;;Đo AR (cạnh khép);Chưa đối chứng;;
+FG;Tầng trệt / Đầu ngõ và sân;;F;G;Chiều dài;0,9000;0,9000;0,9000;0,0000;0,0000;m;;;Nhập tay (cạnh khép);Chưa đối chứng;;
+GH;Tầng trệt / Đầu ngõ và sân;;G;H;Chiều dài;2,1000;2,1000;0,0000;2,1000;90,0000;m;;;Nhập tay (cạnh khép);Chưa đối chứng;;
+HI;Tầng trệt / Đầu ngõ và sân;;H;I;Chiều dài;0,9000;0,9000;0,9000;0,0000;0,0000;m;;;Nhập tay (cạnh khép);Chưa đối chứng;;
+IF;Tầng trệt / Đầu ngõ và sân;;I;F;Chiều dài;2,1000;2,1000;0,0000;-2,1000;-90,0000;m;;;Nhập tay (cạnh khép);Chưa đối chứng;;
+JK;Tầng trệt / Đầu ngõ và sân;Cổng G01;J;K;Rộng thông thủy;3,4000;3,4000;3,4000;0,0000;0,0000;m;;;Đo AR;Chưa đối chứng;P01 P02;
+LM;Tầng trệt / Đầu ngõ và sân;Cổng G01;L;M;Cao thông thủy;2,2000;2,2000;0,0000;2,2000;90,0000;m;;;Chiếu theo ràng buộc;Chưa đối chứng;P01 P02;
+EN;Tầng trệt / Phòng khách;Tường T02;E;N;Chiều rộng;4,0000;4,0000;4,0000;0,0000;0,0000;m;;;Đo AR;Chưa đối chứng;P05;
+NO;Tầng trệt / Phòng khách;Tường T02;N;O;Chiều cao;3,0000;3,0000;0,0000;3,0000;90,0000;m;;;Chiếu theo ràng buộc;Chưa đối chứng;P05;
+OD;Tầng trệt / Phòng khách;;O;D;Chiều dài;4,0000;4,0000;4,0000;0,0000;0,0000;m;;;Chiếu theo ràng buộc;Chưa đối chứng;;
+PQ;Tầng trệt / Phòng khách;;P;Q;Chiều dài;3,0000;3,0000;0,0000;3,0000;90,0000;m;;;Đo AR;Cần kiểm tra;;
+
+Số đo AR phục vụ khảo sát sơ bộ. Cần đo đối chứng trước khi gia công, thi công hoặc nghiệm thu.
+DỮ LIỆU GIẢ LẬP · KHÔNG PHẢI KẾT QUẢ ĐO THỰC ĐỊA

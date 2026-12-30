@@ -47,6 +47,11 @@ class PhotoTest {
         for (rot in listOf(0, 90, 180, 270)) { val pl = PhotoDims.place(e.project, shoot(e, Vec3(0.5, 0.0, 1.5), Vec3(6.0, 0.0, 1.5), rot).photo).single(); assertTrue("$rot", pl.spec.b.y < pl.spec.a.y - 300); assertEquals(pl.spec.a.x, pl.spec.b.x, 2.0) }
     }
 
+    @Test fun `anh luon dung thang theo trong luc du cam may kieu nao`() {
+        for (rot in listOf(0, 90, 180, 270)) assertEquals(rot, SensorTransform.upright(Sample.camera(Vec3(0.0, 1.0, 1.5), Vec3(6.0, 0.0, 0.8), rot, 1600, 1200).first.pose))
+        assertNull(SensorTransform.upright(Sample.camera(Vec3(0.0, 0.0, 1.5), Vec3(0.05, 0.0, 0.0), 0, 1600, 1200).first.pose))
+    }
+
     @Test fun `tu the doc lap voi cong thuc thu cong`() {
         // Camera nhìn +X từ gốc, cao 1,5 m, không xoay ảnh: tính tay vị trí chân cột.
         val (cam, w, h) = Sample.camera(Vec3(0.0, 0.0, 1.5), Vec3(6.0, 0.0, 1.5), 0, 1600, 1200); val k = cam.intrinsics

@@ -224,6 +224,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** true khi có số đo cũ mà phiên hiện tại chưa khớp với chúng. */
     val needsAlign: Boolean get() { val g = project?.geo ?: return false; val live = engine?.liveFrameId; return g.points.isNotEmpty() && (live == null || g.frameMap[live]?.toSite == null) }
     fun acceptSeparate() { separateOk = true }
+    fun newArea() { engine?.forgetAnchors(); tick.value = null; separateOk = false; task = AimTask.Place; align = null; edit { it.penUp() }; syncAr() }
 
     private fun inLive(id: String): Vec3? { val g = project?.geo ?: return null; val live = engine?.liveFrameId ?: return null; return PhotoDims.inFrame(g, id, live) }
 

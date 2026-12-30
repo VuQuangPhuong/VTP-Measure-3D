@@ -1,0 +1,21 @@
+﻿Mã điểm;Khu vực;X;Y;Z;Đơn vị;Hệ tọa độ;Nguồn số đo;Ràng buộc;Cảnh báo;Tên;Ghi chú
+A;Tầng trệt / Đầu ngõ và sân;0,0000;0,0000;0,0000;m;Công trình;Đo AR;Tự do 3D;;;
+B;Tầng trệt / Đầu ngõ và sân;6,0000;0,0000;0,0000;m;Công trình;Đo AR;Tự do 3D;;;
+C;Tầng trệt / Đầu ngõ và sân;6,0000;0,0000;3,0000;m;Công trình;Chiếu theo ràng buộc;Phương đứng;;;
+D;Tầng trệt / Đầu ngõ và sân;6,0000;4,0000;3,0000;m;Công trình;Đo AR;Tự do 3D;;;
+E;Tầng trệt / Đầu ngõ và sân;6,0000;4,0000;0,0000;m;Công trình;Đo AR;Tự do 3D;;;
+F;Tầng trệt / Đầu ngõ và sân;6,0000;1,9000;0,0000;m;Công trình;Nhập tay;Tự do 3D;;;
+G;Tầng trệt / Đầu ngõ và sân;6,0000;1,0000;0,0000;m;Công trình;Nhập tay;Tự do 3D;;;
+H;Tầng trệt / Đầu ngõ và sân;6,0000;1,0000;2,1000;m;Công trình;Nhập tay;Tự do 3D;;;
+I;Tầng trệt / Đầu ngõ và sân;6,0000;1,9000;2,1000;m;Công trình;Nhập tay;Tự do 3D;;;
+J;Tầng trệt / Đầu ngõ và sân;2,5000;0,5000;0,0000;m;Công trình;Đo AR;Tự do 3D;;;
+K;Tầng trệt / Đầu ngõ và sân;2,5000;3,9000;0,0000;m;Công trình;Đo AR;Tự do 3D;;;
+L;Tầng trệt / Đầu ngõ và sân;2,5000;2,2000;0,0000;m;Công trình;Đo AR;Tự do 3D;;;
+M;Tầng trệt / Đầu ngõ và sân;2,5000;2,2000;2,2000;m;Công trình;Chiếu theo ràng buộc;Phương đứng;;;
+N;Tầng trệt / Phòng khách;10,0000;4,0000;0,0000;m;Công trình;Đo AR;Tự do 3D;;;
+O;Tầng trệt / Phòng khách;10,0000;4,0000;3,0000;m;Công trình;Chiếu theo ràng buộc;Phương đứng;;;
+P;Tầng trệt / Phòng khách;10,0000;0,0000;0,0000;m;Công trình;Đo AR;Tự do 3D;;;
+Q;Tầng trệt / Phòng khách;10,0000;0,0000;3,0000;m;Công trình;Đo AR;Tự do 3D;Chỉ dựa vào điểm đặc trưng, chưa có mặt phẳng hoặc độ sâu;;
+
+Số đo AR phục vụ khảo sát sơ bộ. Cần đo đối chứng trước khi gia công, thi công hoặc nghiệm thu.
+DỮ LIỆU GIẢ LẬP · KHÔNG PHẢI KẾT QUẢ ĐO THỰC ĐỊA

@@ -40,6 +40,16 @@ object SensorTransform {
         270 -> Triple(Affine(0.0, 1.0, 0.0, -1.0, 0.0, w.toDouble()), h, w)
         else -> throw IllegalArgumentException("Góc xoay phải là bội của 90")
     }
+
+    /**
+     * Góc quay để ảnh lưu đứng thẳng theo trọng lực, không phụ thuộc việc người dùng có khóa xoay màn hình.
+     * Null khi camera chĩa gần thẳng lên hoặc xuống, lúc đó "phía trên" của ảnh không xác định.
+     */
+    fun upright(cameraInFrame: Rigid): Int? {
+        val u = cameraInFrame.q.conj().rotate(Vec3.UP)
+        if (kotlin.math.hypot(u.x, u.y) < 0.35) return null
+        return mapOf(0 to u.y, 90 to -u.x, 180 to -u.y, 270 to u.x).maxBy { it.value }.key
+    }
 }
 
 /** Độ sâu thật tại điểm ảnh đã lưu, mét; null khi không có dữ liệu. */

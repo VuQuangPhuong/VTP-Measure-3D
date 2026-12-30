@@ -89,6 +89,7 @@ class ArEngine(private val context: Context) : GLSurfaceView.Renderer {
     private val pipeline = AimPipeline()
     private var vw = 1; private var vh = 1; @Volatile private var rotation = 0; private var geometryDirty = true
     private var sensorOrientation = 90; private var relocatedAtNs = 0L; private var wasTracking = false; private var frameNo = 0; private var around = emptyList<Double>()
+    private var lastStep = 0L; private var lastAim: AimResult? = null; @Volatile private var forget = false
     private var lastCam = Vec3.ZERO; private var lastNs = 0L; private var speed = 0.0
     @Volatile private var pendingShot: ((Result<Shot>) -> Unit)? = null; private var shotTries = 0
     @Volatile private var torch = false; @Volatile private var torchDirty = false
@@ -106,7 +107,8 @@ class ArEngine(private val context: Context) : GLSurfaceView.Renderer {
         s.configure(Config(s).apply {
             depthMode = if (depthSupported) Config.DepthMode.AUTOMATIC else Config.DepthMode.DISABLED
             planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
-            updateMode = Config.UpdateMode.LATEST_CAMERA_IMAGE
+            // Chờ ảnh camera mới: màn hình 120 Hz không làm một khung hình bị tính thành nhiều mẫu.
+            updateMode = Config.UpdateMode.BLOCKING
             lightEstimationMode = Config.LightEstimationMode.AMBIENT_INTENSITY
             focusMode = Config.FocusMode.AUTO
             // Không đặt vật "tạm" theo khoảng cách phỏng đoán, không dùng dịch vụ đám mây hay định vị địa lý.
@@ -129,7 +131,11 @@ class ArEngine(private val context: Context) : GLSurfaceView.Renderer {
     /** Bỏ phiên và mọi neo. Số đo đã lưu trong dự án không bị ảnh hưởng. */
     fun close() { running = false; anchors.values.forEach { it.detach() }; anchors.clear(); clusters.clear(); liveFrameId = null; session?.close(); session = null }
 
-    fun setRotation(r: Int) { if (r != rotation) { rotation = r; geometryDirty = true } }
+    /** Bỏ các mốc kỹ thuật không nhận lại được và bắt đầu một khu vực tọa độ mới. Số đo cũ giữ nguyên. */
+    fun forgetAnchors() { liveFrameId = null; forget = true }
+
+    private val display by lazy { context.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY) }
+    private fun checkRotation() { val r = display?.rotation ?: 0; if (r != rotation) { rotation = r; geometryDirty = true } }
     fun setTorch(on: Boolean) { torch = on; torchDirty = true }
     fun resetAim() = pipeline.reset()
 
@@ -144,7 +150,8 @@ class ArEngine(private val context: Context) : GLSurfaceView.Renderer {
         val s = session ?: return
         if (!running) return
         try {
-            s.setCameraTextureName(bg.texture)
+            s.setCameraTextureName(bg.texture); checkRotation()
+            if (forget) { forget = false; anchors.values.forEach { it.detach() }; anchors.clear(); clusters.clear(); pipeline.reset() }
             if (geometryDirty) { s.setDisplayGeometry(rotation, vw, vh); geometryDirty = false }
             if (torchDirty) { torchDirty = false; s.configure(s.config.apply { flashMode = if (torch) Config.FlashMode.TORCH else Config.FlashMode.OFF }) }
             val f = s.update()
@@ -158,7 +165,14 @@ class ArEngine(private val context: Context) : GLSurfaceView.Renderer {
     private fun pose(p: Pose) = ArAxes.pose(p.tx().toDouble(), p.ty().toDouble(), p.tz().toDouble(), p.qx().toDouble(), p.qy().toDouble(), p.qz().toDouble(), p.qw().toDouble())
 
     private fun step(s: Session, f: Frame) {
-        val cam = f.camera; val now = f.timestamp; frameNo++
+        val cam = f.camera; val now = f.timestamp
+        if (now == 0L) return
+        if (now == lastStep) {
+            // Chưa có ảnh mới: chỉ vẽ lại, không coi đây là một mẫu đo.
+            if (cam.trackingState == TrackingState.TRACKING) lastAim?.let { a -> clusters.frameFromWorld(pose(cam.pose).t)?.let { matrices(cam); draw(it.inverse(), a) } }
+            return
+        }
+        lastStep = now; frameNo++
         for ((id, a) in anchors) clusters.update(id, pose(a.pose), a.trackingState == TrackingState.TRACKING)
         val tracking = cam.trackingState == TrackingState.TRACKING
         if (tracking && !wasTracking) relocatedAtNs = now
@@ -176,7 +190,7 @@ class ArEngine(private val context: Context) : GLSurfaceView.Renderer {
         val block = when {
             cam.trackingState == TrackingState.STOPPED -> "Phiên AR đã dừng"
             !tracking -> failure(cam.trackingFailureReason)
-            toFrame == null -> "Các mốc kỹ thuật chưa được nhận lại"
+            toFrame == null -> ANCHORS_LOST
             speed > 2.0 -> "Di chuyển quá nhanh"
             else -> null
         }
@@ -191,11 +205,13 @@ class ArEngine(private val context: Context) : GLSurfaceView.Renderer {
         }
         val since = (now - relocatedAtNs) / 1_000_000
         val aim = pipeline.step(AimFrame(now, eye, ray, hit, around, block, light, since, if (block == null) clusters.nearestDistance(toFrame!!.inverse().apply(hit?.pos ?: eye)) else 0.0), setup.mode, setup.base, setup.plane)
-        cam.getViewMatrix(view, 0); cam.getProjectionMatrix(proj, 0, 0.05f, 200f); Matrix.multiplyMM(vp, 0, proj, 0, view, 0)
+        lastAim = aim; matrices(cam)
         val screen = if (toFrame != null) draw(toFrame.inverse(), aim) else emptyMap()
         pendingShot?.let { cb -> takeShot(f, cam, toFrame, block, cb) }
         onTick(ArTick(aim, screen, vw, vh, tracking && toFrame != null, clusters.all.size, block))
     }
+
+    private fun matrices(cam: Camera) { cam.getViewMatrix(view, 0); cam.getProjectionMatrix(proj, 0, 0.05f, 200f); Matrix.multiplyMM(vp, 0, proj, 0, view, 0) }
 
     private fun failure(r: TrackingFailureReason) = when (r) {
         TrackingFailureReason.INSUFFICIENT_LIGHT -> "Thiếu ánh sáng"
@@ -217,6 +233,8 @@ class ArEngine(private val context: Context) : GLSurfaceView.Renderer {
             else -> null
         }
     }
+
+    companion object { const val ANCHORS_LOST = "Các mốc kỹ thuật chưa được nhận lại" }
 
     // ---------- Vẽ ----------
     private fun clip(world: Vec3): FloatArray {
@@ -264,7 +282,7 @@ class ArEngine(private val context: Context) : GLSurfaceView.Renderer {
         } catch (_: DeadlineExceededException) { return }
         pendingShot = null
         val shot = try {
-            val yuv = copy(img); val rot = (sensorOrientation - rotation * 90 + 360) % 360
+            val yuv = copy(img); val rot = toFrame?.let { SensorTransform.upright(it * pose(cam.pose)) } ?: ((sensorOrientation - rotation * 90 + 360) % 360)
             val (t, w, h) = SensorTransform.rotate(rot, yuv.w, yuv.h)
             val k = cam.imageIntrinsics; val d = k.imageDimensions
             // Tư thế và thông số nội tại phải thuộc đúng ảnh này; lệch kích thước thì chỉ lưu tham khảo.

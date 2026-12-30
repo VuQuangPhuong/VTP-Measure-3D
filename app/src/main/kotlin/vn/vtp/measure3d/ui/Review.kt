@@ -195,6 +195,8 @@ private fun Detail(vm: MainViewModel, sel: Pair<String, String>) {
             "point" -> { val q = g.point(sel.second) ?: return@Column; val s = g.site(q); val im = vm.edit0 { it.impact(q.id) }
                 head("Điểm ${q.code}" + if (q.name.isNotBlank()) " · ${q.name}" else "", q.note); Text(s?.let { "X ${Fmt.length(it.x, p.unit)} · Y ${Fmt.length(it.y, p.unit)} · Z ${Fmt.length(it.z, p.unit)}" } ?: "Thuộc khu vực chưa căn chỉnh")
                 Text("${q.source.label}, ${q.constraint.label.lowercase()}, bề mặt: ${q.hit.label.lowercase()}" + q.flags.joinToString("") { ". ${it.label}" }, style = MaterialTheme.typography.bodySmall, color = if (q.flags.isEmpty()) C.Soft else C.Warn)
+                val nb = g.edges.filter { it.has(q.id) }.map { if (it.a == q.id) it.b else it.a }.take(4)
+                nb.flatMapIndexed { i, a -> nb.drop(i + 1).map { a to it } }.forEach { (a, b) -> g.commonCoords(listOf(a, q.id, b))?.let { c -> Text("Góc ${g.point(a)!!.code}${q.code}${g.point(b)!!.code}: ${Fmt.angle(Metrics.cornerAngle(c[0], c[1], c[2]))}", style = MaterialTheme.typography.bodySmall) } }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Chip("Nối tiếp bằng tay", false) { dialog = "manual" }; Chip("Dịch điểm", false) { dialog = "move" }; Chip("Tên, ghi chú", false) { dialog = "name" }; Chip("Làm gốc tọa độ", g.originPoint == q.id) { vm.edit { it.setOrigin(q.id) } }; Chip("Xóa điểm", false) { dialog = "delete" } }
                 when (dialog) { "manual" -> ManualDialog(vm, q.id) { dialog = null }; "name" -> NameDialog("Điểm ${q.code}", q.name, q.note, { dialog = null }) { n, t -> vm.edit { it.updatePointInfo(q.id, n, t) } }
                     "move" -> DeltaDialog("Dịch điểm ${q.code}", "Dịch điểm", p.unit, { dialog = null }, { im?.let { ImpactText(vm, it) } }) { d -> val r = g.frameMap[q.frameId]?.toSite?.inverse()?.rotate(d) ?: d; vm.edit { it.movePoint(q.id, Placement(q.pos + r, PointSource.MANUAL), "Dịch điểm") } }
@@ -253,8 +255,9 @@ private fun ReferenceDialog(vm: MainViewModel, e: Edge, close: () -> Unit) {
 
 @Composable
 private fun OpeningDialog(vm: MainViewModel, faceId: String, close: () -> Unit) {
-    val u = vm.project!!.unit; val f = remember { mutableStateListOf("", "0", "", "") }; val v = f.map { Fmt.parseLength(it, u) }; val pts = vm.project!!.geo.let { g -> FaceCheck.check(g, g.face(faceId)!!)?.plane }
-    Ask("Thêm ô cửa", "Trừ ô này", { if (vm.edit { it.addOpeningBySize(faceId, v[0]!!, v[1]!!, v[2]!!, v[3]!!) }) close() }, close, pts != null && v.all { it != null }) { listOf("Cách mép trái của mặt", "Cách mép dưới của mặt", "Chiều rộng ô", "Chiều cao ô").forEachIndexed { i, l -> Field(l, f[i], number = true, suffix = u.label) { f[i] = it } }; Text("Mép trái tính theo hình ở chế độ Mặt đứng chưa đảo chiều. Ô nằm ngoài tường hoặc chồng ô khác sẽ bị từ chối.", style = MaterialTheme.typography.bodySmall, color = C.Soft) }
+    val u = vm.project!!.unit; val f = remember { mutableStateListOf("", "0", "", "") }; val v = f.map { Fmt.parseLength(it, u) }; val g = vm.project!!.geo; val face = g.face(faceId)!!; val pts = FaceCheck.check(g, face)?.plane
+    val corner = pts?.let { pl -> val c = g.commonCoords(face.outer)!!.map(pl::to2d); val x0 = c.minOf { it.x }; face.outer.indices.filter { c[it].x < x0 + 0.05 }.minByOrNull { c[it].y }?.let { g.point(face.outer[it])!!.code } } ?: ""
+    Ask("Thêm ô cửa", "Trừ ô này", { if (vm.edit { it.addOpeningBySize(faceId, v[0]!!, v[1]!!, v[2]!!, v[3]!!) }) close() }, close, pts != null && v.all { it != null }) { listOf("Cách đỉnh $corner, đo theo phương ngang", "Cao so với mép dưới", "Chiều rộng ô", "Chiều cao ô").forEachIndexed { i, l -> Field(l, f[i], number = true, suffix = u.label) { f[i] = it } }; Text("Ô nằm ngoài tường hoặc chồng ô khác sẽ bị từ chối.", style = MaterialTheme.typography.bodySmall, color = C.Soft) }
 }
 
 @Composable

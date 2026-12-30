@@ -1,7 +1,6 @@
 package vn.vtp.measure3d.ui
 
 import android.Manifest
-import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -66,7 +65,6 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -78,6 +76,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import vn.vtp.measure3d.AimTask
 import vn.vtp.measure3d.MainViewModel
@@ -137,24 +136,21 @@ private fun Gate(vm: MainViewModel, title: String, text: String, action: String?
 
 @Composable
 private fun LiveMeasure(vm: MainViewModel) {
-    val engine = vm.engine ?: return; val ctx = LocalContext.current; val owner = LocalLifecycleOwner.current; val act = LocalActivity.current
+    val engine = vm.engine ?: return; val ctx = LocalContext.current; val owner = LocalLifecycleOwner.current
     val gl = remember { GLSurfaceView(ctx).apply { preserveEGLContextOnPause = true; setEGLContextClientVersion(2); setEGLConfigChooser(8, 8, 8, 8, 0, 0); setRenderer(engine); renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY } }
     DisposableEffect(owner) {
         // Thứ tự theo hướng dẫn ARCore: mở phiên trước khung vẽ, dừng khung vẽ trước phiên.
-        fun on() { engine.setRotation(act?.display()?.rotation ?: 0); engine.resume()?.let { vm.message = it }; gl.onResume(); gl.keepScreenOn = true }
+        fun on() { engine.resume()?.let { vm.message = it }; gl.onResume(); gl.keepScreenOn = true }
         fun off() { gl.keepScreenOn = false; gl.onPause(); engine.pause(); vm.flush() }
         var active = false
         val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME && !active) { active = true; on() } else if (e == Lifecycle.Event.ON_PAUSE && active) { active = false; off() } }
         owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o); if (active) off() }
     }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView({ gl }, Modifier.fillMaxSize(), update = { engine.setRotation(act?.display()?.rotation ?: 0) })
+        AndroidView({ gl }, Modifier.fillMaxSize())
         MeasureHud(vm)
     }
 }
-
-@Suppress("DEPRECATION")
-private fun Activity.display() = if (android.os.Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
 
 /** Toàn bộ lớp điều khiển phủ trên camera; tách riêng để kiểm thử được khi không có AR. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -194,7 +190,7 @@ fun MeasureHud(vm: MainViewModel) {
         }
     }
     if (tools) ModalBottomSheet({ tools = false }, sheetState = rememberModalBottomSheetState(true), containerColor = Color.White) { ToolSheet(vm, { tools = false }) { tools = false; pick = it } }
-    pick?.let { k -> PickSheet(vm, k) { pick = null } }
+    pick?.let { k -> PickSheet(vm, k, tick) { pick = null } }
     vm.pendingMove?.let { m -> val g = p.geo; val old = g.point(m.pointId)!!
         Ask("Đo lại điểm ${old.code}?", "Cập nhật", vm::applyMove, vm::cancelMove) {
             Text("Điểm dịch ${Fmt.length(old.pos.dist(m.placement.pos), p.unit)} so với vị trí cũ."); ImpactText(vm, m.impact); Text("Số đo gốc vẫn được giữ trong lịch sử. Có thể hoàn tác.", style = MaterialTheme.typography.bodySmall, color = C.Soft)
@@ -243,7 +239,7 @@ private fun Status(t: ArTick?) {
 private fun TaskBanner(vm: MainViewModel, pick: (String) -> Unit) {
     val g = vm.project?.geo ?: return
     @Composable fun box(title: String, text: String, buttons: @Composable () -> Unit) = Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Panel).padding(12.dp), Arrangement.spacedBy(6.dp)) { Text(title, color = C.TealLight, style = MaterialTheme.typography.titleSmall); if (text.isNotEmpty()) Text(text, color = Color.White, style = MaterialTheme.typography.bodySmall); Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { buttons() } }
-    val task = vm.task; val a = vm.align; val fp = vm.facePreview
+    val task = vm.task; val a = vm.align; val fp = vm.facePreview; val t by vm.tick.collectAsState(); val lost = t?.message == vn.vtp.measure3d.ar.ArEngine.ANCHORS_LOST
     when {
         task is AimTask.Mark -> box("Ngắm lại đúng điểm ${g.point(task.pointId)?.code}" + if (task.check) " (mốc kiểm tra)" else "", "Đưa tâm vào đúng vị trí đã đo trước đây rồi bấm chốt.") { Chip("Bỏ qua", false, true) { vm.startTask(AimTask.Place) } }
         task is AimTask.Closure -> box("Đo khép vòng tại ${g.point(task.pointId)?.code}", "Ngắm lại mốc cũ như một điểm mới. Bắt dính đang tắt để thấy độ lệch thật.") { Chip("Thôi", false, true) { vm.startTask(AimTask.Place) } }
@@ -253,6 +249,7 @@ private fun TaskBanner(vm: MainViewModel, pick: (String) -> Unit) {
             Chip("Chọn mốc", false, true) { pick("mark") }; if (a.pairs.size >= 3) Chip("Mốc kiểm tra", false, true) { pick("check") }; if (a.pairs.isNotEmpty()) Chip("Bỏ ${a.pairs.last().code}", false, true) { vm.dropMark(a.pairs.last().pointId) }; if (a.result != null) Chip("Ghép khu vực", true, true) { vm.acceptAlign() }; Chip("Thôi", false, true) { vm.cancelAlign() } }
         fp != null -> { val r = fp.report; box("Đường bao " + fp.loop.joinToString("–") { g.point(it)!!.code }, if (r.valid) "Diện tích ${Fmt.area(r.gross)}, chu vi ${Fmt.length(r.perimeter, vm.project!!.unit)}. " + r.issues.joinToString(". ") { it.text } else r.issues.joinToString(". ") { it.text }) {
             if (r.valid) { Chip("Khép mặt", true, true) { vm.closeFace() }; if (g.faces.isNotEmpty()) Chip("Là ô mở trên mặt…", false, true) { pick("opening") } }; Chip("Thôi", false, true) { vm.cancelFace() } } }
+        lost -> box("Chưa nhận lại được chỗ đo trước", "Quay về nơi vừa đo và lia máy chậm. Nếu vẫn không được, mở khu vực mới rồi nhận diện lại các mốc chung.") { Chip("Mở khu vực mới", false, true) { vm.newArea() } }
         vm.needsAlign && !vm.separateOk -> box("Phiên mới chưa khớp với số đo cũ", "Ngắm lại ít nhất 3 mốc cũ không thẳng hàng để đo nối. Nếu chưa đủ mốc, có thể đo khu vực riêng và căn chỉnh sau.") { Chip("Nhận diện lại mốc", true, true) { vm.startAlign() }; Chip("Đo khu vực riêng", false, true) { vm.acceptSeparate() } }
     }
 }
@@ -346,8 +343,9 @@ fun ZoneChips(vm: MainViewModel) {
 /** Chọn một đỉnh hoặc một mặt theo mã. Đỉnh gần tâm ngắm xếp trước để thao tác nhanh. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun PickSheet(vm: MainViewModel, kind: String, close: () -> Unit) {
-    val g = vm.project?.geo ?: return; val t = vm.tick.value
+private fun PickSheet(vm: MainViewModel, kind: String, now: ArTick?, close: () -> Unit) {
+    // Giữ thứ tự tại lúc mở để các mã không nhảy chỗ dưới ngón tay.
+    val g = vm.project?.geo ?: return; val t = remember(kind) { now }
     val title = mapOf("face" to "Khép về đỉnh nào?", "branch" to "Nối tiếp từ điểm nào?", "remeasure" to "Đo lại điểm nào?", "closure" to "Kiểm tra lại mốc nào?", "mark" to "Bạn sẽ ngắm lại mốc nào?", "check" to "Mốc nào dùng để kiểm tra?", "plane" to "Bám theo mặt nào?", "opening" to "Ô mở nằm trên mặt nào?")
     ModalBottomSheet(close, containerColor = Color.White) {
         Column(Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()).heightIn(min = 160.dp), Arrangement.spacedBy(12.dp)) {

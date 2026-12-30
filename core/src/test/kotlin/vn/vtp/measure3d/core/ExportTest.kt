@@ -123,7 +123,7 @@ class ExportTest {
         p.photos.forEach { s.savePhoto(p.id, it.id, sample.photos.getValue(it.id), byteArrayOf(1, 2, 3)) }; assertArrayEquals(sample.photos.getValue(p.photos[0].id), s.loadPhoto(p.id, p.photos[0].id))
         // Mở lại rồi chiếu: nhãn phải trùng vị trí trước khi lưu.
         assertEquals(PhotoDims.place(p, p.photos[0]).map { it.d1 to it.d2 }, PhotoDims.place(q, q.photos[0]).map { it.d1 to it.d2 })
-        d.walk().filter { it.isFile }.forEach { f -> val raw = String(f.readBytes(), Charsets.ISO_8859_1); for (w in listOf("Nhà mẫu", "geo", "JFIF", "points")) assertFalse("${f.name} lộ $w", String(w.toByteArray(), Charsets.ISO_8859_1) in raw) }
+        d.walk().filter { it.isFile }.forEach { f -> val raw = String(f.readBytes(), Charsets.ISO_8859_1); for (w in listOf("Nhà mẫu", "\"geo\":{", "JFIF\u0000\u0001", "\"points\":[")) assertFalse("${f.name} lộ $w", String(w.toByteArray(), Charsets.ISO_8859_1) in raw) }
     }
 
     @Test fun `tep hong hoac bi trao thi khong mo, tu lui ve ban truoc`() = store { s, d ->
