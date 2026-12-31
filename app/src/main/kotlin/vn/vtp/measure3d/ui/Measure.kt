@@ -196,6 +196,7 @@ fun MeasureHud(vm: MainViewModel) {
             Readout(vm, tick, snap)
             vm.lastShot?.let { ShotCard(vm) } ?: vm.lastEdge?.let { QuickClass(vm, it) }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
+                Chip("Ngắm: ${vm.target.label}", vm.target != AimTarget.AUTO, true) { vm.chooseTarget(AimTarget.entries[(vm.target.ordinal + 1) % AimTarget.entries.size]) }
                 Chip("Tự do", vm.constraint == ConstraintKind.FREE, true) { vm.choose(ConstraintKind.FREE) }
                 Chip("Phương đứng", vm.constraint == ConstraintKind.VERTICAL, true) { vm.choose(ConstraintKind.VERTICAL) }
                 Chip("Phương ngang", vm.constraint == ConstraintKind.HORIZONTAL, true) { vm.choose(ConstraintKind.HORIZONTAL) }
@@ -213,6 +214,12 @@ fun MeasureHud(vm: MainViewModel) {
     }
     if (tools) ModalBottomSheet({ tools = false }, sheetState = rememberModalBottomSheetState(true), containerColor = Color.White) { ToolSheet(vm, { tools = false }) { tools = false; pick = it } }
     pick?.let { k -> PickSheet(vm, k, tick) { pick = null } }
+    vm.refineReview?.let { m -> val g = p.geo; val n = vm.refinePreview(m); val max = m.maxOf { (id, q) -> vm.engine?.scene?.points?.get(id)?.dist(q) ?: 0.0 }
+        Ask("Cập nhật số đo?", "Cập nhật", vm::acceptRefine, { vm.declineRefine(max) }, cancel = "Giữ số cũ") {
+            Text("ARCore đã quan sát thêm và xác định lại vị trí các điểm. Chưa có thước đối chứng nên không khẳng định số mới đúng hơn.")
+            g.edges.mapNotNull { e -> val a = g.value(e); val b = n?.edge(e.id)?.let { n.value(it) }; if (a == null || b == null || kotlin.math.abs(a - b) < 0.005) null else "${g.code(e)}: ${Fmt.length(a, p.unit)} thành ${Fmt.length(b, p.unit)}" }.ifEmpty { listOf("Chiều dài các đoạn gần như không đổi, chủ yếu đổi vị trí.") }.take(10).forEach { Text(it, style = MaterialTheme.typography.titleSmall) }
+            Text("Có thể hoàn tác. Số đo gốc vẫn được giữ.", style = MaterialTheme.typography.bodySmall, color = C.Soft)
+        } }
     vm.pendingMove?.let { m -> val g = p.geo; val old = g.point(m.pointId)!!
         Ask("Đo lại điểm ${old.code}?", "Cập nhật", vm::applyMove, vm::cancelMove) {
             Text("Điểm dịch ${Fmt.length(old.pos.dist(m.placement.pos), p.unit)} so với vị trí cũ."); ImpactText(vm, m.impact); Text("Số đo gốc vẫn được giữ trong lịch sử. Có thể hoàn tác.", style = MaterialTheme.typography.bodySmall, color = C.Soft)
@@ -267,12 +274,15 @@ private fun TaskBanner(vm: MainViewModel, pick: (String) -> Unit) {
         task is AimTask.Mark -> box("Ngắm lại đúng điểm ${g.point(task.pointId)?.code}" + if (task.check) " (mốc kiểm tra)" else "", "Đưa tâm vào đúng vị trí đã đo trước đây rồi bấm chốt.") { Chip("Bỏ qua", false, true) { vm.startTask(AimTask.Place) } }
         task is AimTask.Closure -> box("Đo khép vòng tại ${g.point(task.pointId)?.code}", "Ngắm lại mốc cũ như một điểm mới. Bắt dính đang tắt để thấy độ lệch thật.") { Chip("Thôi", false, true) { vm.startTask(AimTask.Place) } }
         task is AimTask.Remeasure -> box("Đo lại điểm ${g.point(task.pointId)?.code}", "Ngắm vị trí đúng rồi bấm chốt. Ứng dụng sẽ cho xem các đoạn bị ảnh hưởng trước khi đổi.") { Chip("Thôi", false, true) { vm.startTask(AimTask.Place) } }
+        task is AimTask.Reseat -> box("Căn lại nét vào điểm ${g.point(task.pointId)?.code}", "Đưa tâm vào đúng chỗ thật của điểm này ngoài hiện trường, không ngắm vào nét vẽ, rồi bấm chốt. Số đo không đổi.") { Chip("Thôi", false, true) { vm.startTask(AimTask.Place) } }
         a != null -> box("Nhận diện lại mốc chung", buildString { append("Đã ngắm: "); append(a.pairs.joinToString { it.code }.ifEmpty { "chưa có" }); a.check?.let { append(". Mốc kiểm tra: ${it.code}") }; append(". "); a.problem?.let { append(it) }
             a.result?.let { r -> append("Lệch tại mốc: lớn nhất ${Fmt.length(r.max, vm.project!!.unit)}"); r.checkDeviation?.let { append(", mốc kiểm tra ${Fmt.length(it, vm.project!!.unit)}") }; append(". Bạn quyết định có ghép hay không.") } }) {
             Chip("Chọn mốc", false, true) { pick("mark") }; if (a.pairs.size >= 3) Chip("Mốc kiểm tra", false, true) { pick("check") }; if (a.pairs.isNotEmpty()) Chip("Bỏ ${a.pairs.last().code}", false, true) { vm.dropMark(a.pairs.last().pointId) }; if (a.result != null) Chip("Ghép khu vực", true, true) { vm.acceptAlign() }; Chip("Thôi", false, true) { vm.cancelAlign() } }
         fp != null -> { val r = fp.report; box("Đường bao " + fp.loop.joinToString("–") { g.point(it)!!.code }, if (r.valid) "Diện tích ${Fmt.area(r.gross)}, chu vi ${Fmt.length(r.perimeter, vm.project!!.unit)}. " + r.issues.joinToString(". ") { it.text } else r.issues.joinToString(". ") { it.text }) {
             if (r.valid) { Chip("Khép mặt", true, true) { vm.closeFace() }; if (g.faces.isNotEmpty()) Chip("Là ô mở trên mặt…", false, true) { pick("opening") } }; Chip("Thôi", false, true) { vm.cancelFace() } } }
         lost -> box("Chưa nhận lại được chỗ đo trước", "Quay về nơi vừa đo và lia máy chậm. Nếu vẫn không được, mở khu vực mới rồi nhận diện lại các mốc chung.") { Chip("Mở khu vực mới", false, true) { vm.newArea() } }
+        t?.drift != null -> box("Nét vẽ đang lệch nền khoảng ${Fmt.length(kotlin.math.abs(t!!.drift!!), vm.project!!.unit)}", "Lia máy chậm quanh ô vài giây để app tự khớp. Nếu vẫn lệch, căn lại vào một góc thật.") { Chip("Căn lại nét", true, true) { pick("reseat") } }
+        vm.refineReview == null && vm.refineOffer(t) != null -> { val (m, max) = vm.refineOffer(t)!!; box("Vị trí ${m.size} điểm đã rõ hơn", "ARCore tinh chỉnh tới ${Fmt.length(max, vm.project!!.unit)}. Số đo chỉ đổi khi bạn đồng ý.") { Chip("Xem thay đổi", true, true) { vm.refineReview = m }; Chip("Giữ số cũ", false, true) { vm.declineRefine(max) } } }
         vm.needsAlign && !vm.separateOk -> box("Phiên mới chưa khớp với số đo cũ", "Ngắm lại ít nhất 3 mốc cũ không thẳng hàng để đo nối. Nếu chưa đủ mốc, có thể đo khu vực riêng và căn chỉnh sau.") { Chip("Nhận diện lại mốc", true, true) { vm.startAlign() }; Chip("Đo khu vực riêng", false, true) { vm.acceptSeparate() } }
     }
 }
@@ -317,7 +327,7 @@ private fun ShotCard(vm: MainViewModel) {
 @Composable
 private fun PlaceButton(vm: MainViewModel, t: ArTick?, snap: String?, onClick: () -> Unit) {
     val g = vm.project!!.geo; val ok = t != null && t.tracking && (snap != null || t.aim.state.placement != null)
-    val text = when (val k = vm.task) { is AimTask.Remeasure -> "Chốt lại"; is AimTask.Closure, is AimTask.Mark -> "Chốt mốc"; AimTask.Place -> if (snap != null) "Nối tới ${g.point(snap)?.code}" else if (g.activePoint == null) "Đặt điểm đầu" else "Đặt điểm" }
+    val text = when (val k = vm.task) { is AimTask.Remeasure -> "Chốt lại"; is AimTask.Closure, is AimTask.Mark -> "Chốt mốc"; is AimTask.Reseat -> "Căn vào đây"; AimTask.Place -> if (snap != null) "Nối tới ${g.point(snap)?.code}" else if (g.activePoint == null) "Đặt điểm đầu" else "Đặt điểm" }
     Column(Modifier.width(96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(84.dp).alpha(if (ok) 1f else .55f).clip(CircleShape).background(if (ok) C.Marker else Color(0xFF8A979F)).clickable(enabled = ok, onClick = onClick).semantics { contentDescription = text }, Alignment.Center) { Icon(if (vm.task == AimTask.Place && snap == null) Icons.Add else Icons.Check, null, Modifier.size(42.dp), tint = C.Ink) }
         Text(text, color = Color.White, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 3.dp).clip(RoundedCornerShape(6.dp)).background(Color(0x99101C26)).padding(horizontal = 6.dp))
@@ -340,6 +350,7 @@ private fun ToolSheet(vm: MainViewModel, close: () -> Unit, pick: (String) -> Un
         tool("Khép mặt", if (g.activePoint == null) "Cần một điểm đang chọn" else "Từ ${g.point(g.activePoint!!)?.code} quay về đỉnh bạn chọn, xem trước rồi mới tạo", g.activePoint != null) { pick("face") }
         tool("Nối từ điểm cũ", "Tạo nhánh mới, giữ nguyên phần đã đo", g.points.isNotEmpty()) { pick("branch") }
         tool("Làm lại", "Khôi phục thao tác vừa hoàn tác", vm.canRedo) { vm.redo(); close() }
+        tool("Căn lại nét vẽ", "Dùng khi nét lệch khỏi vật thật. Ngắm lại một góc cũ, số đo giữ nguyên", g.points.isNotEmpty() && !vm.needsAlign) { pick("reseat") }
         tool("Đo lại một điểm", "Xem các đoạn bị ảnh hưởng trước khi cập nhật", g.points.isNotEmpty()) { pick("remeasure") }
         tool("Kiểm tra khép vòng", "Đo độc lập một mốc cũ để biết độ lệch tích lũy", g.points.isNotEmpty() && !vm.needsAlign) { pick("closure") }
         tool("Nhận diện lại mốc chung", "Ghép phiên này với số đo cũ", vm.needsAlign) { vm.startAlign(); close() }
@@ -369,7 +380,7 @@ fun ZoneChips(vm: MainViewModel) {
 private fun PickSheet(vm: MainViewModel, kind: String, now: ArTick?, close: () -> Unit) {
     // Giữ thứ tự tại lúc mở để các mã không nhảy chỗ dưới ngón tay.
     val g = vm.project?.geo ?: return; val t = remember(kind) { now }
-    val title = mapOf("face" to "Khép về đỉnh nào?", "branch" to "Nối tiếp từ điểm nào?", "remeasure" to "Đo lại điểm nào?", "closure" to "Kiểm tra lại mốc nào?", "mark" to "Bạn sẽ ngắm lại mốc nào?", "check" to "Mốc nào dùng để kiểm tra?", "plane" to "Bám theo mặt nào?", "opening" to "Ô mở nằm trên mặt nào?")
+    val title = mapOf("face" to "Khép về đỉnh nào?", "branch" to "Nối tiếp từ điểm nào?", "remeasure" to "Đo lại điểm nào?", "closure" to "Kiểm tra lại mốc nào?", "reseat" to "Bạn sẽ ngắm lại góc thật nào?", "mark" to "Bạn sẽ ngắm lại mốc nào?", "check" to "Mốc nào dùng để kiểm tra?", "plane" to "Bám theo mặt nào?", "opening" to "Ô mở nằm trên mặt nào?")
     ModalBottomSheet(close, containerColor = Color.White) {
         Column(Modifier.fillMaxWidth().padding(16.dp).navigationBarsPadding().verticalScroll(rememberScrollState()).heightIn(min = 160.dp), Arrangement.spacedBy(12.dp)) {
             Text(title.getValue(kind), style = MaterialTheme.typography.titleLarge)
@@ -378,7 +389,7 @@ private fun PickSheet(vm: MainViewModel, kind: String, now: ArTick?, close: () -
                 else {
                     val c = t?.let { vn.vtp.measure3d.core.geom.Vec2(it.w / 2.0, it.h / 2.0) }
                     g.points.filter { q -> when (kind) { "face" -> q.id != g.activePoint; "mark", "check" -> g.aligned(q); else -> true } }.sortedBy { q -> val s = t?.screen?.get(q.id); if (s == null || c == null) Double.MAX_VALUE else (s - c).len }.forEach { q ->
-                        Chip(q.code + if (q.name.isNotBlank()) " · ${q.name}" else "", q.id == g.activePoint) { close(); when (kind) { "face" -> vm.proposeFace(q.id); "branch" -> vm.continueFrom(q.id); "remeasure" -> vm.startTask(AimTask.Remeasure(q.id)); "closure" -> vm.startTask(AimTask.Closure(q.id)); "mark" -> vm.aimMark(q.id, false); "check" -> vm.aimMark(q.id, true) } }
+                        Chip(q.code + if (q.name.isNotBlank()) " · ${q.name}" else "", q.id == g.activePoint) { close(); when (kind) { "face" -> vm.proposeFace(q.id); "branch" -> vm.continueFrom(q.id); "remeasure" -> vm.startTask(AimTask.Remeasure(q.id)); "closure" -> vm.startTask(AimTask.Closure(q.id)); "reseat" -> vm.startTask(AimTask.Reseat(q.id)); "mark" -> vm.aimMark(q.id, false); "check" -> vm.aimMark(q.id, true) } }
                     }
                 }
             }

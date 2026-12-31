@@ -73,20 +73,6 @@ class MeasureTest {
         assertEquals("a", Snapper.find(Vec2(105.0, 100.0), pr, 40.0)); assertEquals("b", Snapper.find(Vec2(105.0, 100.0), pr, 40.0, setOf("a"))); assertNull(Snapper.find(Vec2(300.0, 100.0), pr, 40.0))
     }
 
-    @Test fun `cum neo bu troi he world, toa do cong trinh khong doi`() {
-        val c = AnchorClusters(); val real = Vec3(1.0, 2.0, 0.0)
-        assertNull(c.frameFromWorld(real)); c.add("n1", Rigid(Quat.aboutZ(0.3), Vec3(1.0, 1.0, 0.0)))
-        val before = c.frameFromWorld(real)!!.apply(real)
-        // ARCore dời cả hệ world 20 cm và xoay 2°: neo và vật thật cùng dời theo.
-        val drift = Rigid(Quat.aboutZ(2.0.rad()), Vec3(0.2, -0.1, 0.02))
-        c.update("n1", drift * Rigid(Quat.aboutZ(0.3), Vec3(1.0, 1.0, 0.0)), true)
-        val now = drift.apply(real); assertTrue(c.frameFromWorld(now)!!.apply(now).dist(before) < 1e-9)
-        // Neo mới tạo sau khi trôi vẫn nằm trong cùng khu vực đo.
-        val far = drift.apply(Vec3(8.0, 1.0, 0.0)); assertTrue(c.needsNew(far)); assertTrue(c.add("n2", Rigid(Quat.ID, far)))
-        c.update("n1", Rigid.ID, false); assertTrue(c.frameFromWorld(far)!!.apply(far).dist(Vec3(8.0, 1.0, 0.0)) < 1e-9)
-        c.update("n2", Rigid.ID, false); assertNull("mọi neo mất bám thì không đo", c.frameFromWorld(far))
-    }
-
     @Test fun `can chinh lai bang ba moc va moc kiem tra doc lap`() {
         val t = Rigid(Quat.aboutZ(-1.1), Vec3(4.0, 2.0, -0.7)); val inv = t.inverse()
         fun m(id: String, p: Vec3, n: Vec3 = Vec3.ZERO) = MarkPair(id, id, p, inv.apply(p) + n)

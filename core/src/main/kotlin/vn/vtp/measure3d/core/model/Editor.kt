@@ -298,6 +298,25 @@ class Editor(
         ))
     }
 
+    /**
+     * Nhận vị trí ARCore đã tinh chỉnh cho nhiều đỉnh trong một bước, hoàn tác được. Số đo gốc vẫn nằm ở rawPos.
+     * Đỉnh dựng theo ràng buộc dời cùng đỉnh gốc của nó để giữ nguyên quan hệ đứng, ngang.
+     */
+    fun refinePoints(pos: Map<String, Vec3>) {
+        val shift = pos.mapNotNull { (id, p) -> geo.point(id)?.let { id to p - it.pos } }.toMap().toMutableMap()
+        for (q in geo.points) if (q.id !in shift && q.source == PointSource.CONSTRAINED) geo.edges.firstOrNull { e -> e.has(q.id) && (if (e.a == q.id) e.b else e.a) in shift }?.let { e -> shift[q.id] = shift.getValue(if (e.a == q.id) e.b else e.a) }
+        if (shift.isEmpty()) return
+        val eids = geo.edges.filter { it.a in shift || it.b in shift }.map { it.id }.toSet()
+        edit("Tinh chỉnh ${shift.size} điểm theo mốc, lớn nhất ${Fmt.length(shift.values.maxOf { it.len }, LengthUnit.CM)}", geo.copy(
+            points = geo.points.map { q -> shift[q.id]?.let { q.copy(pos = q.pos + it, rev = q.rev + 1) } ?: q },
+            edges = geo.edges.map { if (it.id in eids) it.copy(rev = it.rev + 1) else it },
+            faces = geo.faces.map { f -> if (f.outer.any { it in shift }) f.copy(rev = f.rev + 1, textures = f.textures.map { it.copy(approved = false) }) else f },
+        ))
+    }
+
+    /** Ghi lại việc căn nét vẽ về chỗ thật. Hình học không đổi. */
+    fun logReseat(code: String, offM: Double) = commit(project, "Căn lại nét vẽ tại $code, dời ${Fmt.length(offM, LengthUnit.CM)}. Số đo không đổi")
+
     fun deletePoint(pointId: String) {
         val p = geo.point(pointId) ?: return
         val dead = geo.edges.filter { it.has(pointId) }.map { it.id }.toSet()

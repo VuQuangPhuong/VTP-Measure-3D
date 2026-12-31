@@ -24,10 +24,19 @@ object HitPicker {
      * Chọn bề mặt phù hợp. Khi bề mặt gần nhất là độ sâu, một mặt phẳng nằm xa hơn hẳn phía sau bị bỏ qua:
      * đó thường là nền lộ ra cạnh mép cột.
      */
+    /** Độ sâu và mặt phẳng tại tâm ngắm nói hai vị trí khác nhau: nên đổi góc rồi mới chốt. */
+    fun disagree(hits: List<Hit>): Boolean {
+        val d = hits.filter { it.kind == HitKind.DEPTH }.minOfOrNull { it.distance } ?: return false; val p = hits.filter { it.kind == HitKind.PLANE && it.insidePolygon }.minOfOrNull { it.distance } ?: return false
+        return abs(d - p) in max(0.03, d * 0.03)..max(0.25, d * 0.2)
+    }
+
     fun pick(hits: List<Hit>, target: AimTarget): Hit? {
         val ok = hits.filter { it.pos.finite && it.distance > 0.05 && (it.kind != HitKind.PLANE || it.insidePolygon) }.sortedBy { it.distance }
         val first = ok.firstOrNull() ?: return null
-        val near = ok.filter { it.distance <= first.distance + max(0.05, first.distance * 0.03) }
+        // Người dùng nói rõ đang ngắm nền hoặc tường thì tin mặt phẳng hơn: nó tổng hợp từ nhiều khung hình,
+        // còn độ sâu tức thời trên gạch bóng hay lệch vài cm. Khi không nói rõ thì chỉ bù phần nhiễu nhỏ.
+        val gap = when (target) { AimTarget.FLOOR, AimTarget.WALL -> max(0.15, first.distance * 0.12); AimTarget.AUTO -> max(0.06, first.distance * 0.05); AimTarget.CORNER -> max(0.03, first.distance * 0.02) }
+        val near = ok.filter { it.distance <= first.distance + gap }
         fun plane(k: PlaneKind) = near.firstOrNull { it.kind == HitKind.PLANE && it.plane == k }
         val depth = near.firstOrNull { it.kind == HitKind.DEPTH }
         val anyPlane = near.firstOrNull { it.kind == HitKind.PLANE }
@@ -54,6 +63,8 @@ data class AimFrame(
     val lowLight: Boolean = false,
     val sinceRelocateMs: Long? = null,
     val anchorDistance: Double = 0.0,
+    val youngMap: Boolean = false,
+    val disagree: Boolean = false,
 )
 
 data class AimState(val level: AimLevel, val reason: String, val action: String, val placement: Placement?, val progress: Float)
@@ -81,12 +92,14 @@ class AimStabilizer(private val minSamples: Int = 8, private val minSpanNs: Long
         val progress = minOf(1f, buf.size / minSamples.toFloat(), span / minSpanNs.toFloat())
         val dist = f.cameraPos.dist(med)
         // Mẫu dao động nhiều hơn mức này là do tay rung hoặc bề mặt kém; đây là điều kiện chốt điểm, không phải sai số đo.
-        val steady = spread <= max(0.006, dist * 0.004)
+        val steady = spread <= max(0.010, dist * 0.007)
 
         val flags = ArrayList<Flag>()
         if (dist > FAR_M) flags += Flag.FAR
         if (!steady) flags += Flag.UNSTABLE
         if (f.around.size >= 2 && f.around.max() - f.around.min() > max(0.10, dist * 0.08)) flags += Flag.EDGE_JUMP
+        if (f.youngMap) flags += Flag.YOUNG_MAP
+        if (buf.count { it.disagree } * 2 > buf.size) flags += Flag.DISAGREE
         if (hits.all { it.kind == HitKind.FEATURE }) flags += Flag.FEATURE_ONLY
         if (f.lowLight) flags += Flag.LOW_LIGHT
         if (f.sinceRelocateMs != null && f.sinceRelocateMs < 3000) flags += Flag.AFTER_RELOCATE
@@ -118,10 +131,13 @@ class AimStabilizer(private val minSamples: Int = 8, private val minSpanNs: Long
             Flag.FEATURE_ONLY -> "Lia máy thêm để nhận ra bề mặt trước khi chốt"
             Flag.LOW_LIGHT -> "Bật thêm đèn hoặc chuyển sang chỗ sáng hơn"
             Flag.AFTER_RELOCATE -> "Đợi vài giây, ngắm lại một đỉnh cũ để kiểm tra"
+            Flag.YOUNG_MAP -> "Bước qua lại khoảng nửa mét rồi chốt, đừng chỉ xoay máy tại chỗ"
+            Flag.DISAGREE -> "Chọn Nền hoặc Mặt đứng trong Công cụ, hoặc đổi góc nhìn rồi ngắm lại"
             Flag.FAR_FROM_ANCHOR -> "Đứng yên một chút để ứng dụng tạo mốc kỹ thuật gần hơn"
         }
 
         fun blockAction(reason: String) = when {
+            "tỷ lệ" in reason -> "Bước hoặc đưa máy qua lại khoảng nửa mét, đừng chỉ xoay tại chỗ"
             "nhận biết" in reason -> "Lia máy chậm qua nền và tường có vân, cách khoảng 1–3 m"
             "sáng" in reason -> "Bật thêm đèn hoặc ra chỗ sáng hơn"
             "nhanh" in reason -> "Di chuyển máy chậm lại"

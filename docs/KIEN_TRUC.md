@@ -23,7 +23,10 @@ Dự án → Đo bằng camera (chụp kèm số đo) → Xem lại: Mô hình, 
 ## Chuỗi tọa độ khi đo
 
 1. `Frame.hitTest` trả về vị trí trong hệ `world` của ARCore.
-2. `AnchorClusters` đổi sang khu vực đo qua mốc kỹ thuật gần nhất, chỉ giữ phần quay quanh trọng lực. Mốc mới được thêm khi đi xa hơn 5 m, nhỏ hơn mức 8 m Google khuyến nghị. Mốc kỹ thuật không sinh đoạn đo.
+2. `AnchorMap` đổi sang khu vực đo. Mỗi đỉnh có một mốc gắn vào chính bề mặt nó nằm trên; phép đổi hệ là phép dời cứng khớp với mọi mốc còn theo dõi, mốc gần nặng ký hơn, mốc lạc bị giảm trọng số. Mốc kỹ thuật chỉ thêm khi đi xa hơn 5 m và không sinh đoạn đo.
+   - Khi ARCore dời các mốc so với nhau từ 1,5 cm trở lên, ứng dụng đề xuất tinh chỉnh; hình học chỉ đổi khi người dùng đồng ý.
+   - `DriftCheck` báo khi nét chênh cao với nền; `Reseat` cho người dùng kéo nét về một góc thật mà không đổi số đo.
+   - `MapMaturity` đòi máy dịch chuyển khoảng 0,35 m trước điểm đầu tiên, vì chỉ xoay tại chỗ thì ARCore chưa biết đúng tỷ lệ.
 3. `AimPipeline` gom ít nhất 8 mẫu trong ít nhất 0,35 giây, bỏ mẫu khi mục tiêu nhảy, rồi áp ràng buộc nếu có.
 4. `Frame.toSite` đưa khu vực đo về hệ công trình. Phiên AR mới luôn mở khu vực riêng với `toSite = null` (chưa căn chỉnh).
 5. `Alignment` ghép theo 4 bậc tự do (quay quanh trọng lực và tịnh tiến) từ ít nhất 3 mốc không thẳng hàng, kèm mốc kiểm tra độc lập.

@@ -82,6 +82,8 @@ sealed interface AimTask {
     data class Remeasure(val pointId: String) : AimTask
     data class Closure(val pointId: String) : AimTask
     data class Mark(val pointId: String, val check: Boolean) : AimTask
+    /** Ngắm lại một đỉnh cũ để kéo nét vẽ về đúng chỗ, không đổi số đo. */
+    data class Reseat(val pointId: String) : AimTask
 }
 
 data class AlignState(val pairs: List<MarkPair> = emptyList(), val check: MarkPair? = null, val result: AlignmentResult? = null, val problem: String? = "Cần ít nhất 3 mốc chung, hiện có 0")
@@ -199,10 +201,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     var align by mutableStateOf<AlignState?>(null); private set
     var pendingMove by mutableStateOf<PendingMove?>(null)
     var torch by mutableStateOf(false); private set
+    /** Đề xuất tinh chỉnh đang cho người dùng xem trước. */
+    var refineReview by mutableStateOf<Map<String, Vec3>?>(null)
+    /** Mức tinh chỉnh đã bị từ chối; chỉ hỏi lại khi thay đổi thêm rõ rệt. */
+    private var refineDeclined by mutableStateOf(0.0)
     /** Người dùng đã chọn đo khu vực riêng, chưa căn chỉnh. */
     var separateOk by mutableStateOf(false); private set
 
-    private fun liveReset() { task = AimTask.Place; constraint = ConstraintKind.FREE; planeFace = null; lastShot = null; lastEdge = null; facePreview = null; align = null; pendingMove = null; currentObject = null; separateOk = false }
+    private fun liveReset() { task = AimTask.Place; constraint = ConstraintKind.FREE; planeFace = null; lastShot = null; lastEdge = null; facePreview = null; align = null; pendingMove = null; currentObject = null; separateOk = false; refineReview = null; refineDeclined = 0.0 }
 
     /** Chỉ dành cho kiểm thử: có đối tượng điều khiển nhưng không mở camera hay phiên ARCore. */
     @androidx.annotation.VisibleForTesting
@@ -236,7 +242,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val base = g.activePoint?.let { pts[it] }.takeIf { task == AimTask.Place }
         val lines = g.edges.mapNotNull { x -> val a = pts[x.a]; val b = pts[x.b]; if (a == null || b == null) null else Triple(a, b, if (x.id == lastEdge) 0xFFFFC700.toInt() else if (g.edgeStatus(x).needsCheck) 0xFFFF7A45.toInt() else if (x.derived) 0xFFB8C6CE.toInt() else -1) }
         val tris = g.faces.flatMap { f -> val o = f.outer.map { pts[it] ?: return@flatMap emptyList() }; val pl = PlaneFrame.fit(o) ?: return@flatMap emptyList(); vn.vtp.measure3d.core.geom.Poly.triangulate(o.map(pl::to2d), f.openings.mapNotNull { op -> op.loop.map { pts[it] ?: return@mapNotNull null }.map(pl::to2d) }).map { t -> t.map(pl::to3d) } }
-        e.scene = ArScene(pts, lines, tris, base, (task as? AimTask.Remeasure)?.pointId ?: (task as? AimTask.Closure)?.pointId ?: (task as? AimTask.Mark)?.pointId ?: g.activePoint, facePreview?.loop?.mapNotNull { pts[it] }.orEmpty())
+        e.scene = ArScene(pts, lines, tris, base, (task as? AimTask.Remeasure)?.pointId ?: (task as? AimTask.Closure)?.pointId ?: (task as? AimTask.Mark)?.pointId ?: (task as? AimTask.Reseat)?.pointId ?: g.activePoint, facePreview?.loop?.mapNotNull { pts[it] }.orEmpty())
         val plane = planeFace?.let { g.face(it) }?.outer?.mapNotNull { pts[it] }?.takeIf { it.size >= 3 }?.let(PlaneFrame::fit)
         e.setup = AimSetup(if (task == AimTask.Place || task is AimTask.Remeasure) constraint else ConstraintKind.FREE, base ?: (task as? AimTask.Remeasure)?.let { neighbour(it.pointId) }, plane, target)
     }
@@ -268,7 +274,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             when (val k = task) {
                 AimTask.Place -> {
                     val before = ed.geo.edges.map { it.id }.toSet()
-                    if (snap != null) ed.placeExisting(snap) else ed.place(pl!!.copy(clusterId = ed.geo.activeFrame))
+                    if (snap != null) ed.placeExisting(snap) else ed.place(pl!!.copy(clusterId = ed.geo.activeFrame)).let { id -> engine?.pin(id, pl.pos) }
                     lastEdge = ed.geo.edges.lastOrNull { it.id !in before }?.id ?: lastEdge
                     // Phương đứng chỉ dùng cho một lần chốt để không vô tình ép điểm kế tiếp.
                     if (constraint == ConstraintKind.VERTICAL) constraint = ConstraintKind.FREE
@@ -276,6 +282,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 is AimTask.Remeasure -> { val p = ed.geo.point(k.pointId)!!; val pos = if (p.frameId == ed.geo.activeFrame) pl!!.pos else toFrame(pl!!.pos, p.frameId) ?: throw EditException("Điểm thuộc khu vực chưa căn chỉnh"); pendingMove = PendingMove(k.pointId, pl.copy(pos = pos, rawPos = pos), ed.impact(k.pointId), "Đo lại điểm") }
                 is AimTask.Closure -> { val p = ed.geo.point(k.pointId)!!; val pos = if (p.frameId == ed.geo.activeFrame) pl!!.pos else toFrame(pl!!.pos, p.frameId) ?: throw EditException("Mốc thuộc khu vực chưa căn chỉnh"); val c = ed.addClosure(k.pointId, pos, ed.geo.chains.firstOrNull { it.points.last() == ed.geo.activePoint }?.let { Stats.chain(ed.geo, it)?.total } ?: 0.0); message = "Lệch tại ${c.pointCode}: ${Fmt.length(c.deviationM, project!!.unit)}. Hình học giữ nguyên."; task = AimTask.Place }
                 is AimTask.Mark -> mark(k, pl!!.pos)
+                is AimTask.Reseat -> { val at = inLive(k.pointId) ?: throw EditException("Điểm thuộc khu vực chưa căn chỉnh"); val code = ed.geo.point(k.pointId)!!.code
+                    engine?.reseat(k.pointId, at, pl!!.pos) { off -> viewModelScope.launch { editor?.logReseat(code, off); message = "Đã dời nét ${Fmt.length(off, project!!.unit)} về đúng điểm $code. Số đo không đổi. Nếu nét còn xoay lệch, căn thêm một điểm ở xa." } }; task = AimTask.Place }
             }
             syncAr()
         }.also { if (it) engine?.resetAim() }
@@ -291,8 +299,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun closeFace() { facePreview?.let { f -> if (edit { it.confirmFace(f) }) message = "Đã khép mặt ${project!!.geo.faces.last().code}, diện tích ${Fmt.area(f.report.gross)}" }; facePreview = null; syncAr() }
     fun closeOpening(faceId: String) { facePreview?.let { f -> edit { it.addOpeningFromPoints(faceId, f.loop) } }; facePreview = null; syncAr() }
     fun cancelFace() { facePreview = null; syncAr() }
-    fun applyMove() { pendingMove?.let { m -> edit { it.movePoint(m.pointId, m.placement, m.reason) } }; pendingMove = null; task = AimTask.Place; syncAr() }
+    fun applyMove() { pendingMove?.let { m -> if (edit { it.movePoint(m.pointId, m.placement, m.reason) }) inLive(m.pointId)?.let { engine?.pin(m.pointId, it) } }; pendingMove = null; task = AimTask.Place; syncAr() }
     fun cancelMove() { pendingMove = null; task = AimTask.Place; syncAr() }
+
+    /** Đề xuất tinh chỉnh đáng hỏi người dùng, null nếu không có hoặc đã từ chối mức này. */
+    fun refineOffer(t: ArTick?): Pair<Map<String, Vec3>, Double>? {
+        val m = t?.refine?.takeIf { it.isNotEmpty() } ?: return null; val max = m.maxOf { (id, p) -> inLive(id)?.dist(p) ?: 0.0 }
+        return if (max >= 0.015 && max > refineDeclined + 0.015) m to max else null
+    }
+
+    /** Hình học nếu nhận tinh chỉnh, để so số cũ và số mới trước khi quyết định. */
+    fun refinePreview(m: Map<String, Vec3>) = project?.let { p -> Editor(p).also { it.refinePoints(toStored(m)) }.geo }
+    private fun toStored(m: Map<String, Vec3>): Map<String, Vec3> { val g = project!!.geo; val live = engine?.liveFrameId; return m.mapNotNull { (id, p) -> val f = g.point(id)?.frameId; (if (f == live) p else f?.let { toFrame(p, it) })?.let { id to it } }.toMap() }
+    fun acceptRefine() { refineReview?.let { m -> if (edit { it.refinePoints(toStored(m)) }) { engine?.accept(m); message = "Đã cập nhật ${m.size} điểm. Bấm Hoàn tác nếu muốn trở lại số cũ." } }; refineReview = null; refineDeclined = 0.0; syncAr() }
+    fun declineRefine(max: Double) { refineReview = null; refineDeclined = max }
 
     /** Phân loại nhanh đoạn vừa đo thành một đối tượng có tên. */
     fun classify(edgeId: String, type: ObjectType, role: DimRole, sameObject: Boolean) = edit { ed ->

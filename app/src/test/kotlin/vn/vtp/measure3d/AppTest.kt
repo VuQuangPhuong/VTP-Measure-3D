@@ -112,6 +112,20 @@ class AppTest {
         val c = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup(); org.robolectric.shadows.ShadowLooper.idleMainLooper(); assertFalse(c.get().isFinishing); c.pause().stop().restart().start().resume().pause().stop().destroy()
     }
 
+    @Test fun `net lech nen thi de nghi can lai, so do khong doi`() {
+        hud(); listOf(Vec3(3.0, 0.0, 0.0), Vec3(3.6, 0.0, 0.0), Vec3(3.6, 0.6, 0.0), Vec3(3.0, 0.6, 0.0)).forEach(::put); aim(Vec3(3.3, 0.3, 0.15)); val t = vm.tick.value!!; vm.lastEdge = null
+        vm.tick.value = ArTick(t.aim, t.screen, t.w, t.h, true, 5, null, drift = 0.15); rule.onNodeWithText("Nét vẽ đang lệch nền khoảng 0,15 m").assertExists(); shot("do-11-lech-nen")
+        val g = vm.project!!.geo; vm.startTask(AimTask.Reseat(id("A"))); aim(Vec3(3.02, 0.01, 0.15)); assertNull("không bắt dính khi căn lại", vm.snapCandidate(vm.tick.value)); assertTrue(vm.confirm()); assertEquals(g, vm.project!!.geo); assertEquals(AimTask.Place, vm.task)
+    }
+
+    @Test fun `tinh chinh vi tri chi ap dung khi dong y va hoan tac duoc`() {
+        hud(); listOf(Vec3(3.0, 0.0, 0.0), Vec3(3.55, 0.0, 0.0), Vec3(3.55, 0.55, 0.0)).forEach(::put); val g = vm.project!!.geo; aim(Vec3(3.3, 0.3, 0.0)); val t = vm.tick.value!!; val live = vm.engine!!.scene.points
+        val m = mapOf(id("A") to Vec3(2.975, 0.0, 0.0), id("B") to Vec3(3.575, 0.0, 0.0), id("C") to Vec3(3.575, 0.6, 0.0)); assertEquals(3, live.size); val now = ArTick(t.aim, t.screen, t.w, t.h, true, 5, null, refine = m); vm.tick.value = now
+        rule.onNodeWithText("Xem thay đổi").performClick(); rule.onNodeWithText("AB: 0,55 m thành 0,60 m").assertExists(); assertEquals("xem trước không đổi dữ liệu", g, vm.project!!.geo); shot("do-12-tinh-chinh")
+        rule.onNodeWithText("Giữ số cũ").performClick(); assertNull("đã từ chối thì không hỏi lại", vm.refineOffer(now)); assertEquals(g, vm.project!!.geo)
+        vm.refineReview = m; vm.acceptRefine(); assertEquals(0.6, vm.project!!.geo.metrics(vm.project!!.geo.edges[0])!!.length3d, 1e-9); vm.undo(); assertEquals(0.55, vm.project!!.geo.metrics(vm.project!!.geo.edges[0])!!.length3d, 1e-9)
+    }
+
     @Test fun `thong tin bao loi khong chua du lieu du an`() {
         hud(); put(Vec3(1.234, 5.678, 0.0)); vm.tick.value = null; val d = vm.engine!!.diagnostics(); assertTrue(d, "Google Play Services for AR" in d && "Lượt vẽ" in d); for (x in listOf("Khảo sát nhà", "1.234", "1,23", "5.678", vm.project!!.id)) assertFalse(x, x in d); shot("do-10-dang-mo")
     }

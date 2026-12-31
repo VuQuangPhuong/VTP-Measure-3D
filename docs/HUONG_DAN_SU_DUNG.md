@@ -3,7 +3,7 @@
 ## Đo lần đầu
 
 1. Bấm **Dự án mới**, đặt tên, bấm **Tạo và đo**. Cho phép camera. Lần đầu máy có thể yêu cầu cài hoặc cập nhật Google Play Services for AR (cần mạng một lần).
-2. Lia máy chậm quanh nền và tường vài giây tới khi trạng thái chuyển **Ổn định**.
+2. **Bước hoặc đưa máy qua lại khoảng nửa mét**, lia chậm quanh nền và tường tới khi trạng thái chuyển **Ổn định**. Chỉ xoay máy tại chỗ thì ARCore chưa biết đúng tỷ lệ và số đo dễ sai.
 3. Đưa tâm ngắm vào mốc, giữ yên, bấm **Đặt điểm đầu** (A). Đi tới mốc tiếp theo, bấm **Đặt điểm** (B). AB là khoảng cách thẳng giữa hai điểm, không phải quãng đường bạn đi.
 4. Đo cột: chọn **Phương đứng**, ngắm lên đỉnh cột, chốt C. Bấm nhãn **Cao cột** để đặt tên Cột C01.
 5. Đo ngang tới D, xuống E. Mở **Công cụ → Khép mặt**, chọn B, xem đường bao rồi bấm **Khép mặt**. Chỉ BCDE thành mặt, AB vẫn là đoạn riêng.
@@ -25,6 +25,14 @@
 | Tâm ngắm sát mép | Dời tâm vào trong đối tượng, hoặc lại gần |
 | Ngắm xa | Lại gần mốc còn khoảng 1–4 m |
 | Chưa nhận lại được chỗ đo trước | Quay về nơi vừa đo. Nếu không được, bấm **Mở khu vực mới** |
+
+## Khi nét vẽ lệch khỏi vật thật
+
+ARCore có thể hiểu lại không gian khi bạn quay đi rồi quay lại. Lia máy chậm quanh chỗ vừa đo vài giây để nét tự khớp.
+
+- Nếu vẫn lệch: **Công cụ → Căn lại nét vẽ**, chọn một góc, đưa tâm vào góc **thật** rồi bấm chốt. Nét dời về đúng chỗ, số đo không đổi. Nếu còn xoay lệch, căn thêm một góc ở xa.
+- Nếu hiện **Vị trí … điểm đã rõ hơn**: bấm **Xem thay đổi** để so số cũ và số mới, rồi tự quyết định. Có thể hoàn tác.
+- Đo trên nền hoặc tường phẳng: bấm nút **Ngắm** để chọn **Nền, chân** hoặc **Mặt đứng**. Gạch bóng dễ làm độ sâu tức thời lệch vài cm.
 
 ## Khi không mở được camera
 

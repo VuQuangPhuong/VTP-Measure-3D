@@ -30,6 +30,8 @@ enum class Flag(val label: String) {
     LOW_LIGHT("Thiếu sáng"),
     AFTER_RELOCATE("Đo ngay sau khi mất bám vị trí"),
     FAR_FROM_ANCHOR("Xa mốc neo kỹ thuật"),
+    YOUNG_MAP("Máy chưa dịch chuyển đủ để biết đúng tỷ lệ"),
+    DISAGREE("Độ sâu và mặt phẳng lệch nhau"),
 }
 
 /** Loại kích thước quyết định đại lượng nào được ghi lên ảnh và báo cáo. */

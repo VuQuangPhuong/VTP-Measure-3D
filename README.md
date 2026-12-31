@@ -10,12 +10,12 @@
 
 Ảnh màn hình chụp từ kiểm thử tự động với dữ liệu và khung hình giả lập, nên nền camera để trắng.
 
-## Trạng thái kiểm chứng (phiên bản 0.1.1)
+## Trạng thái kiểm chứng (phiên bản 0.1.2)
 
 ### Đã chạy và đạt
 
-- **79 kiểm thử lõi**: hình học, nhánh, khép một phần tuyến, sửa đỉnh chung, hoàn tác, đổi đơn vị, chiếu ảnh ở 4 chiều xoay máy và 4 góc chụp, căn chỉnh 3 mốc, khép vòng, lưu và mở lại, tệp hỏng, PDF, CSV, GLB, che riêng tư. Ví dụ mẫu cho đúng AB = 6 m, BC = 3 m, BCDE = 12 m², chu vi 14 m, BD = 5 m, trừ cửa còn 10,11 m².
-- **14 kiểm thử giao diện** (Robolectric, khung hình AR giả lập): đi hết kịch bản A…H bằng nút bấm.
+- **88 kiểm thử lõi**: hình học, nhánh, khép một phần tuyến, sửa đỉnh chung, hoàn tác, đổi đơn vị, chiếu ảnh ở 4 chiều xoay máy và 4 góc chụp, căn chỉnh 3 mốc, khép vòng, lưu và mở lại, tệp hỏng, PDF, CSV, GLB, che riêng tư. Ví dụ mẫu cho đúng AB = 6 m, BC = 3 m, BCDE = 12 m², chu vi 14 m, BD = 5 m, trừ cửa còn 10,11 m².
+- **16 kiểm thử giao diện** (Robolectric, khung hình AR giả lập): đi hết kịch bản A…H bằng nút bấm.
 - **Build** bản thử và bản phát hành (rút gọn mã), lint không lỗi.
 - **Máy ảo Android 14** (không ARCore). 0.1.1: cài đè lên 0.1.0 và mở được. 0.1.0: cài, cài đè, mở, khóa bọc bằng Android Keystore, tạo dự án, nhập tay, dựng nhà mẫu, đi từ bảng sang ảnh, xem trước PDF, thông báo khi không có ARCore.
 - **Tệp mẫu trong trình xem độc lập**: PDF bằng poppler, GLB bằng trình kiểm Khronos (0 lỗi) và three.js không có mạng (ô cửa trống, ảnh không lật).
@@ -23,7 +23,9 @@
 ### Phản hồi từ máy thật
 
 - 0.1.0 trên HONOR 400 Pro (31/12/2026): cài và mở được, màn hình đo hiện ra nhưng đứng ở “Đang khởi động camera”. Chưa xác định được nguyên nhân gốc.
-- 0.1.1: thử lại khi camera bận, tự đổi cấu hình khi camera không gửi hình, báo lý do kèm thông tin kỹ thuật thay vì chờ mãi. **Chờ thử lại trên máy.**
+- 0.1.1: thử lại khi camera bận, tự đổi cấu hình khi camera không gửi hình, báo lý do kèm thông tin kỹ thuật thay vì chờ mãi. **Đã xác nhận trên HONOR 400 Pro: camera AR lên hình, chốt điểm và đo được.**
+- 0.1.1, lỗi do người dùng báo: chốt các góc một viên gạch, quay đi rồi quay lại thì nét lệch khỏi ô. Ảnh chụp màn hình cho thấy nét chênh nền khoảng 15 cm. Nguyên nhân thiết kế: cả bộ nét treo vào một mốc giữa không trung.
+- 0.1.2: mỗi đỉnh có mốc gắn vào chính bề mặt, nét khớp theo mọi mốc; báo khi nét lệch nền; cho căn lại nét mà không đổi số đo; đề xuất tinh chỉnh số đo khi ARCore hiểu rõ hơn; đòi máy dịch chuyển trước điểm đầu. Mô phỏng: 15,4 cm giảm còn dưới 0,5 cm. **Chờ thử lại trên máy.**
 
 ### Mới kiểm tra bằng mã, chưa chạy trên thiết bị
 
