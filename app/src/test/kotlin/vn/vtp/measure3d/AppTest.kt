@@ -108,6 +108,10 @@ class AppTest {
         rule.onNodeWithText("Chép thông tin lỗi").performClick(); assertEquals("Lỗi cuối: CameraNotAvailableException", app.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString())
     }
 
+    @Test fun `man hinh chinh mo, tam dung, quay lai va dong khong loi`() {
+        val c = org.robolectric.Robolectric.buildActivity(MainActivity::class.java).setup(); org.robolectric.shadows.ShadowLooper.idleMainLooper(); assertFalse(c.get().isFinishing); c.pause().stop().restart().start().resume().pause().stop().destroy()
+    }
+
     @Test fun `thong tin bao loi khong chua du lieu du an`() {
         hud(); put(Vec3(1.234, 5.678, 0.0)); vm.tick.value = null; val d = vm.engine!!.diagnostics(); assertTrue(d, "Google Play Services for AR" in d && "Lượt vẽ" in d); for (x in listOf("Khảo sát nhà", "1.234", "1,23", "5.678", vm.project!!.id)) assertFalse(x, x in d); shot("do-10-dang-mo")
     }

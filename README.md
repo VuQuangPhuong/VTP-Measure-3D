@@ -15,9 +15,9 @@
 ### Đã chạy và đạt
 
 - **79 kiểm thử lõi**: hình học, nhánh, khép một phần tuyến, sửa đỉnh chung, hoàn tác, đổi đơn vị, chiếu ảnh ở 4 chiều xoay máy và 4 góc chụp, căn chỉnh 3 mốc, khép vòng, lưu và mở lại, tệp hỏng, PDF, CSV, GLB, che riêng tư. Ví dụ mẫu cho đúng AB = 6 m, BC = 3 m, BCDE = 12 m², chu vi 14 m, BD = 5 m, trừ cửa còn 10,11 m².
-- **13 kiểm thử giao diện** (Robolectric, khung hình AR giả lập): đi hết kịch bản A…H bằng nút bấm.
+- **14 kiểm thử giao diện** (Robolectric, khung hình AR giả lập): đi hết kịch bản A…H bằng nút bấm.
 - **Build** bản thử và bản phát hành (rút gọn mã), lint không lỗi.
-- **Máy ảo Android 14** (không camera, không ARCore), bản thử: cài, cài đè, mở, khóa bọc bằng Android Keystore, tạo dự án, nhập tay, dựng nhà mẫu, đi từ bảng sang ảnh, xem trước PDF, thông báo khi không có ARCore.
+- **Máy ảo Android 14** (không ARCore). 0.1.1: cài đè lên 0.1.0 và mở được. 0.1.0: cài, cài đè, mở, khóa bọc bằng Android Keystore, tạo dự án, nhập tay, dựng nhà mẫu, đi từ bảng sang ảnh, xem trước PDF, thông báo khi không có ARCore.
 - **Tệp mẫu trong trình xem độc lập**: PDF bằng poppler, GLB bằng trình kiểm Khronos (0 lỗi) và three.js không có mạng (ô cửa trống, ảnh không lật).
 
 ### Phản hồi từ máy thật
