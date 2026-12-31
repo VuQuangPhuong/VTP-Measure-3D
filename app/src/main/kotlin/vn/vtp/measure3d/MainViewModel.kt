@@ -208,11 +208,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     @androidx.annotation.VisibleForTesting
     fun attachEngineForTest() = ArEngine(getApplication()).also { engine = it; syncAr() }
 
-    fun startEngine(): ArEngine {
+    fun startEngine(owner: android.content.Context): ArEngine {
         val e = engine ?: ArEngine(getApplication()).also { engine = it; it.onTick = { t -> tick.value = t }; it.onFailure = { m -> viewModelScope.launch { message = m } } }
-        e.open(); project?.let { p -> if (p.measureMode != e.configText) edit { it.updateInfo("Ghi cấu hình đo") { x -> x.copy(measureMode = e.configText, device = deviceText()) } } }
-        syncAr(); return e
+        e.open(owner); syncAr(); return e
     }
+
+    /** Ghi cấu hình thật sự chạy được, không ghi cấu hình mới chỉ định thử. */
+    fun noteConfig() { val t = engine?.configText ?: return; project?.let { p -> if (p.measureMode != t) edit { it.updateInfo("Ghi cấu hình đo") { x -> x.copy(measureMode = t, device = deviceText()) } } } }
 
     /** Phiên AR mới không biết mình đang ở đâu so với số đo cũ, nên luôn mở khu vực tọa độ riêng. */
     private fun ensureLive(): Boolean {

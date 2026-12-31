@@ -26,6 +26,10 @@
 | Ngắm xa | Lại gần mốc còn khoảng 1–4 m |
 | Chưa nhận lại được chỗ đo trước | Quay về nơi vừa đo. Nếu không được, bấm **Mở khu vực mới** |
 
+## Khi không mở được camera
+
+Ứng dụng tự thử vài cách trong khoảng 20 giây. Nếu vẫn không được, màn hình **Chưa mở được camera AR** nêu lý do. Đóng ứng dụng đang dùng camera hoặc đèn pin, bấm **Thử lại**. Nếu lặp lại, khởi động lại máy và cập nhật Google Play Services for AR. Bấm **Chép thông tin lỗi** để gửi; phần này không chứa dữ liệu dự án.
+
 ## Đo tiếp ngày khác
 
 Phiên mới không tự biết vị trí so với số đo cũ. Bấm **Nhận diện lại mốc**, ngắm lại ít nhất 3 mốc cũ không thẳng hàng và cách nhau càng xa càng tốt, thêm một mốc kiểm tra. Xem độ lệch rồi tự quyết định **Ghép khu vực**. Nếu chưa đủ mốc, chọn **Đo khu vực riêng**.

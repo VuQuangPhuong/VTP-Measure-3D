@@ -77,11 +77,13 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import vn.vtp.measure3d.AimTask
 import vn.vtp.measure3d.MainViewModel
 import vn.vtp.measure3d.Screen
 import vn.vtp.measure3d.ar.ArAvailability
+import vn.vtp.measure3d.ar.ArPhase
 import vn.vtp.measure3d.ar.ArSupport
 import vn.vtp.measure3d.ar.ArTick
 import vn.vtp.measure3d.core.draw.DimSpec
@@ -111,7 +113,7 @@ fun MeasureScreen(vm: MainViewModel) {
     DisposableEffect(owner) { val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) { resumed++; granted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED } }; owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o) } }
     LaunchedEffect(granted, support, resumed) {
         if (!granted || ready || (support != ArSupport.READY && !(support == ArSupport.NEEDS_INSTALL && installAsked)) || act == null) return@LaunchedEffect
-        ArAvailability.ensureInstalled(act, false).onSuccess { ok -> if (ok) try { vm.startEngine(); ready = true; problem = null } catch (e: Exception) { problem = "Không mở được phiên AR (${e.javaClass.simpleName}). Đóng ứng dụng khác đang dùng camera rồi thử lại." } }.onFailure { problem = it.message }
+        ArAvailability.ensureInstalled(act, false).onSuccess { ok -> if (ok) try { vm.startEngine(act); ready = true; problem = null } catch (e: Exception) { problem = "Không mở được phiên AR (${e.javaClass.simpleName}). Đóng ứng dụng khác đang dùng camera rồi thử lại." } }.onFailure { problem = it.message }
     }
     when {
         support == ArSupport.UNSUPPORTED -> Gate(vm, "Máy này không đo được bằng camera", "ARCore không hỗ trợ thiết bị này. Bạn vẫn có thể nhập số đo thủ công, xem mô hình và xuất báo cáo.", null) {}
@@ -136,19 +138,39 @@ private fun Gate(vm: MainViewModel, title: String, text: String, action: String?
 
 @Composable
 private fun LiveMeasure(vm: MainViewModel) {
-    val engine = vm.engine ?: return; val ctx = LocalContext.current; val owner = LocalLifecycleOwner.current
-    val gl = remember { GLSurfaceView(ctx).apply { preserveEGLContextOnPause = true; setEGLContextClientVersion(2); setEGLConfigChooser(8, 8, 8, 8, 0, 0); setRenderer(engine); renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY } }
+    val engine = vm.engine ?: return; val ctx = LocalContext.current; val owner = LocalLifecycleOwner.current; val act = LocalActivity.current
+    val gl = remember { GLSurfaceView(ctx).apply { preserveEGLContextOnPause = true; setEGLContextClientVersion(2); setEGLConfigChooser(8, 8, 8, 8, 16, 0); setRenderer(engine); renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY } }
     DisposableEffect(owner) {
         // Thứ tự theo hướng dẫn ARCore: mở phiên trước khung vẽ, dừng khung vẽ trước phiên.
-        fun on() { engine.resume()?.let { vm.message = it }; gl.onResume(); gl.keepScreenOn = true }
+        fun on() { engine.resume(); gl.onResume(); gl.keepScreenOn = true }
         fun off() { gl.keepScreenOn = false; gl.onPause(); engine.pause(); vm.flush() }
         var active = false
         val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME && !active) { active = true; on() } else if (e == Lifecycle.Event.ON_PAUSE && active) { active = false; off() } }
         owner.lifecycle.addObserver(o); onDispose { owner.lifecycle.removeObserver(o); if (active) off() }
     }
+    // Dừng khung vẽ trước khi đụng tới phiên AR, như ứng dụng mẫu của Google.
+    val quiet: (() -> Unit) -> Unit = { work -> gl.onPause(); work(); gl.onResume() }
+    val phase by engine.phase.collectAsState(); val home = act ?: ctx
+    LaunchedEffect(owner) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { while (true) { delay(300); engine.supervise(home, quiet) } } }
+    LaunchedEffect(phase) { if (phase == ArPhase.Live) vm.noteConfig() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView({ gl }, Modifier.fillMaxSize())
         MeasureHud(vm)
+        (phase as? ArPhase.Failed)?.let { CameraFailed(vm, it) { engine.startOver(home, quiet) } }
+    }
+}
+
+/** Màn hình lỗi đứng yên tới khi người dùng xử lý, kèm thông tin để báo lỗi. */
+@Composable
+fun CameraFailed(vm: MainViewModel, f: ArPhase.Failed, retry: () -> Unit) {
+    val clip = LocalContext.current.getSystemService(android.content.ClipboardManager::class.java)
+    Column(Modifier.fillMaxSize().background(C.Paper)) {
+        TopBar("Chưa mở được camera AR", vm::back, vm.project?.name.orEmpty())
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(12.dp)) {
+            Text(f.reason, style = MaterialTheme.typography.bodyLarge); Text("Số đo đã lưu vẫn an toàn.", color = C.Soft)
+            CardBox { Text("Thông tin để báo lỗi", style = MaterialTheme.typography.titleSmall); Text(f.details, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall); Text("Không chứa tên công trình, ảnh hay số đo.", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = C.Soft) }
+        }
+        BottomPanel { Primary("Thử lại", Modifier.fillMaxWidth(), onClick = retry); Secondary("Chép thông tin lỗi", Modifier.fillMaxWidth()) { clip.setPrimaryClip(android.content.ClipData.newPlainText("VTP Measure 3D", f.details)); vm.message = "Đã chép. Dán vào tin nhắn để gửi." }; Secondary("Xem dự án và nhập tay", Modifier.fillMaxWidth(), onClick = vm::back) }
     }
 }
 
@@ -165,7 +187,7 @@ fun MeasureHud(vm: MainViewModel) {
         Column(Modifier.fillMaxWidth().statusBarsPadding().padding(10.dp), Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Round(Icons.Pause, "Tạm dừng", 48) { vm.back() }
-                Spacer(Modifier.width(8.dp)); Box(Modifier.weight(1f)) { Status(tick) }
+                Spacer(Modifier.width(8.dp)); Box(Modifier.weight(1f)) { Status(vm, tick) }
                 Spacer(Modifier.width(8.dp)); Round(Icons.Torch, if (vm.torch) "Tắt đèn" else "Bật đèn", 48, vm.torch) { vm.toggleTorch() }
             }
             TaskBanner(vm) { pick = it }
@@ -226,12 +248,13 @@ private fun Overlay(vm: MainViewModel, t: ArTick?, snap: String?) {
 }
 
 @Composable
-private fun Status(t: ArTick?) {
+private fun Status(vm: MainViewModel, t: ArTick?) {
+    val phase = vm.engine?.phase?.collectAsState()?.value; val opening = (phase as? ArPhase.Starting)?.text ?: "Đang mở camera"
     val s = t?.aim?.state; val lv = s?.level ?: AimLevel.BLOCKED; val settling = s != null && lv == AimLevel.BLOCKED && s.progress > 0f
-    val col = if (settling) Color.White else when (lv) { AimLevel.STABLE -> C.TealLight; AimLevel.CHECK -> C.Marker; AimLevel.BLOCKED -> Color(0xFFFF9B85) }
+    val col = if (settling || s == null) Color.White else when (lv) { AimLevel.STABLE -> C.TealLight; AimLevel.CHECK -> C.Marker; AimLevel.BLOCKED -> Color(0xFFFF9B85) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Panel).padding(horizontal = 14.dp, vertical = 9.dp).semantics(true) { liveRegion = LiveRegionMode.Polite }) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(10.dp).clip(CircleShape).background(col)); Spacer(Modifier.width(8.dp)); Text(if (settling) "Giữ yên" else lv.label, color = col, style = MaterialTheme.typography.titleSmall) }
-        if (s != null) { Text(s.reason, color = Color.White, style = MaterialTheme.typography.bodyMedium); if (lv != AimLevel.STABLE) Text(s.action, color = Color(0xFFCAD7DF), style = MaterialTheme.typography.bodySmall) } else Text("Đang khởi động camera", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(10.dp).clip(CircleShape).background(col)); Spacer(Modifier.width(8.dp)); Text(if (s == null) "Đang chuẩn bị" else if (settling) "Giữ yên" else lv.label, color = col, style = MaterialTheme.typography.titleSmall) }
+        if (s != null) { Text(s.reason, color = Color.White, style = MaterialTheme.typography.bodyMedium); if (lv != AimLevel.STABLE) Text(s.action, color = Color(0xFFCAD7DF), style = MaterialTheme.typography.bodySmall) } else { Text(opening, color = Color.White, style = MaterialTheme.typography.bodyMedium); Text("Mất vài giây. Nếu không được, ứng dụng sẽ báo lý do.", color = Color(0xFFCAD7DF), style = MaterialTheme.typography.bodySmall) }
     }
 }
 

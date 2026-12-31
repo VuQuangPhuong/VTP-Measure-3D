@@ -30,13 +30,13 @@ Bản cài thử (đã tắt gỡ lỗi và rút gọn mã, ký bằng khóa deb
 1. Nhận APK từ nguồn bạn tin. So mã SHA-256 với mã được gửi qua kênh khác:
 
 ```bash
-sha256sum VTP-Measure-3D-0.1.0-thu.apk
+sha256sum VTP-Measure-3D-0.1.1-thu.apk
 ```
 
 2. Xem chứng thư ký:
 
 ```bash
-$ANDROID_HOME/build-tools/37.0.0/apksigner verify --print-certs VTP-Measure-3D-0.1.0-thu.apk
+$ANDROID_HOME/build-tools/37.0.0/apksigner verify --print-certs VTP-Measure-3D-0.1.1-thu.apk
 ```
 
 3. Trên điện thoại, cho phép ứng dụng quản lý tệp cài APK, mở tệp, cài, rồi tắt lại quyền đó. Giữ nguyên Google Play Protect. Không cần root.

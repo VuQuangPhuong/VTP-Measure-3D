@@ -122,6 +122,7 @@ class AimStabilizer(private val minSamples: Int = 8, private val minSpanNs: Long
         }
 
         fun blockAction(reason: String) = when {
+            "nhận biết" in reason -> "Lia máy chậm qua nền và tường có vân, cách khoảng 1–3 m"
             "sáng" in reason -> "Bật thêm đèn hoặc ra chỗ sáng hơn"
             "nhanh" in reason -> "Di chuyển máy chậm lại"
             "chi tiết" in reason -> "Hướng vào vùng có vân, tránh tường trơn, kính và mặt phản chiếu"

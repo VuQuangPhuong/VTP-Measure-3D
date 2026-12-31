@@ -101,6 +101,17 @@ class AppTest {
         rule.onNodeWithContentDescription("Hoàn tác").performClick(); assertEquals(n + 1, vm.project!!.geo.edges.size); assertEquals(1, vm.project!!.geo.faces.size)
     }
 
+    @Test fun `camera khong mo duoc thi bao ly do va dung yen cho xu ly`() {
+        val f = vn.vtp.measure3d.ar.ArPhase.Failed("Máy báo camera đang bận hoặc bị chặn.", "Lỗi cuối: CameraNotAvailableException"); var retry = 0
+        rule.setContent { AppTheme { vn.vtp.measure3d.ui.CameraFailed(vm, f) { retry++ } } }; await(8000) { !vm.loading }
+        rule.onNodeWithText("Thử lại").performClick(); assertEquals(1, retry); rule.onNodeWithText("Lỗi cuối: CameraNotAvailableException").assertExists(); shot("do-09-loi-camera")
+        rule.onNodeWithText("Chép thông tin lỗi").performClick(); assertEquals("Lỗi cuối: CameraNotAvailableException", app.getSystemService(android.content.ClipboardManager::class.java).primaryClip!!.getItemAt(0).text.toString())
+    }
+
+    @Test fun `thong tin bao loi khong chua du lieu du an`() {
+        hud(); put(Vec3(1.234, 5.678, 0.0)); vm.tick.value = null; val d = vm.engine!!.diagnostics(); assertTrue(d, "Google Play Services for AR" in d && "Lượt vẽ" in d); for (x in listOf("Khảo sát nhà", "1.234", "1,23", "5.678", vm.project!!.id)) assertFalse(x, x in d); shot("do-10-dang-mo")
+    }
+
     @Test fun `mat bam thi khong chot duoc va khong doi du lieu`() {
         hud(); put(Vec3(0.0, 0.0, 0.0)); val g = vm.project!!.geo
         aim(Vec3(1.0, 0.0, 0.0), tracking = false); shot("do-04-mat-bam"); assertFalse(vm.confirm()); aim(null); assertFalse(vm.confirm()); assertEquals(g, vm.project!!.geo)

@@ -7,6 +7,7 @@ import android.media.Image
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import android.os.SystemClock
 import com.google.ar.core.Anchor
 import com.google.ar.core.Camera
 import com.google.ar.core.CameraConfig
@@ -27,6 +28,7 @@ import com.google.ar.core.exceptions.DeadlineExceededException
 import com.google.ar.core.exceptions.NotYetAvailableException
 import com.google.ar.core.exceptions.ResourceExhaustedException
 import com.google.ar.core.exceptions.SessionPausedException
+import kotlinx.coroutines.flow.MutableStateFlow
 import vn.vtp.measure3d.core.geom.ArAxes
 import vn.vtp.measure3d.core.geom.PlaneFrame
 import vn.vtp.measure3d.core.geom.Rigid
@@ -40,6 +42,10 @@ import vn.vtp.measure3d.core.measure.AnchorClusters
 import vn.vtp.measure3d.core.measure.Hit
 import vn.vtp.measure3d.core.measure.HitPicker
 import vn.vtp.measure3d.core.measure.PlaneKind
+import vn.vtp.measure3d.core.measure.StartAction
+import vn.vtp.measure3d.core.measure.StartPlan
+import vn.vtp.measure3d.core.measure.StartPlans
+import vn.vtp.measure3d.core.measure.StartSupervisor
 import vn.vtp.measure3d.core.model.Affine
 import vn.vtp.measure3d.core.model.ConstraintKind
 import vn.vtp.measure3d.core.model.HitKind
@@ -67,6 +73,13 @@ class ArTick(val aim: AimResult, val screen: Map<String, Vec2>, val w: Int, val 
 /** Bản sao đầy đủ của đúng một khung hình, không còn phụ thuộc ARCore. */
 class Shot(val yuv: Yuv, val rotation: Int, val camera: PhotoCamera?, val w: Int, val h: Int, val depth: DepthCopy?, val tracking: String)
 
+/** Tình trạng mở camera, luôn có câu trả lời cho người dùng. */
+sealed interface ArPhase {
+    data class Starting(val text: String) : ArPhase
+    data object Live : ArPhase
+    data class Failed(val reason: String, val details: String) : ArPhase
+}
+
 /**
  * Điều khiển phiên ARCore trên luồng GL. Không ghi điểm: chỉ đo và báo điểm dự kiến.
  * Camera luôn ở trường nhìn gốc của cấu hình AR; ứng dụng không cung cấp thao tác thu phóng khi đo.
@@ -80,6 +93,7 @@ class ArEngine(private val context: Context) : GLSurfaceView.Renderer {
     /** Khu vực đo mà phiên hiện tại đang gắn vào. Null khi phiên mới chưa có dữ liệu. */
     @Volatile var liveFrameId: String? = null
     @Volatile var depthSupported = false; private set
+    @Volatile private var depthOn = false; @Volatile private var textureDirty = true
     @Volatile var configText = ""; private set
 
     private var session: Session? = null
@@ -96,16 +110,31 @@ class ArEngine(private val context: Context) : GLSurfaceView.Renderer {
     private val view = FloatArray(16); private val proj = FloatArray(16); private val vp = FloatArray(16)
     val hasSession get() = session != null
 
+    private val prefs = context.getSharedPreferences("cau_hinh_ar", Context.MODE_PRIVATE)
+    private var plans = listOf(StartPlan(null, 0, 0, true)); private var supervisor = StartSupervisor(1)
+    private var sizes = emptyList<Pair<Int, Int>>(); private val trail = ArrayList<String>()
+    @Volatile private var draws = 0; @Volatile private var updates = 0; @Volatile private var images = 0; @Volatile private var lastError = "không"; private var planSaved = false
+    val phase = MutableStateFlow<ArPhase>(ArPhase.Starting("Đang mở camera"))
+
     /** Gọi trên luồng chính sau khi đã có quyền camera và ARCore đã sẵn sàng. */
-    fun open() {
+    fun open(owner: Context) {
         if (session != null) return
-        val s = Session(context)
-        // Chọn ảnh CPU lớn nhất ở 30 khung/giây để ảnh hiện trường đủ nét mà vẫn cùng khung hình với tư thế camera.
-        val configs = s.getSupportedCameraConfigs(CameraConfigFilter(s).setFacingDirection(CameraConfig.FacingDirection.BACK).setTargetFps(EnumSet.of(CameraConfig.TargetFps.TARGET_FPS_30)))
-        configs.maxByOrNull { it.imageSize.width.toLong() * it.imageSize.height }?.let { s.cameraConfig = it }
-        depthSupported = s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)
+        val s = Session(owner)
+        try {
+            val configs = configs(s); val d = s.cameraConfig.imageSize
+            sizes = configs.map { it.imageSize.width to it.imageSize.height }
+            depthSupported = s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)
+            plans = StartPlans.build(sizes, d.width to d.height, depthSupported, prefs.getString("chay_duoc", null)); supervisor = StartSupervisor(plans.size)
+            apply(s, configs, plans[0]); session = s
+        } catch (e: Exception) { s.close(); throw e }
+    }
+
+    private fun configs(s: Session) = s.getSupportedCameraConfigs(CameraConfigFilter(s).setFacingDirection(CameraConfig.FacingDirection.BACK).setTargetFps(EnumSet.of(CameraConfig.TargetFps.TARGET_FPS_30)))
+
+    private fun apply(s: Session, configs: List<CameraConfig>, p: StartPlan) {
+        p.option?.let { configs.getOrNull(it) }?.let { s.cameraConfig = it }
         s.configure(Config(s).apply {
-            depthMode = if (depthSupported) Config.DepthMode.AUTOMATIC else Config.DepthMode.DISABLED
+            depthMode = if (p.depth && s.isDepthModeSupported(Config.DepthMode.AUTOMATIC)) Config.DepthMode.AUTOMATIC else Config.DepthMode.DISABLED
             planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL
             // Chờ ảnh camera mới: màn hình 120 Hz không làm một khung hình bị tính thành nhiều mẫu.
             updateMode = Config.UpdateMode.BLOCKING
@@ -115,18 +144,74 @@ class ArEngine(private val context: Context) : GLSurfaceView.Renderer {
             instantPlacementMode = Config.InstantPlacementMode.DISABLED
             cloudAnchorMode = Config.CloudAnchorMode.DISABLED
         })
+        depthOn = p.depth && depthSupported
         sensorOrientation = context.getSystemService(CameraManager::class.java).getCameraCharacteristics(s.cameraConfig.cameraId).get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
-        configText = "ARCore, ảnh ${s.cameraConfig.imageSize.width}×${s.cameraConfig.imageSize.height}, " + if (depthSupported) "có Depth API" else "không có Depth API"
-        session = s; geometryDirty = true
+        configText = "ARCore, ảnh ${s.cameraConfig.imageSize.width}×${s.cameraConfig.imageSize.height}, " + if (depthOn) "có Depth API" else "không dùng Depth API"
+        geometryDirty = true; textureDirty = true
     }
 
-    fun resume(): String? {
-        val s = session ?: return "Chưa mở phiên AR"
-        return try { s.resume(); running = true; wasTracking = false; null } catch (_: CameraNotAvailableException) { "Camera đang bị ứng dụng khác dùng. Đóng ứng dụng đó rồi thử lại." }
+    /** Mở camera. Khi camera chưa sẵn sàng thì không báo lỗi ngay mà để [supervise] thử lại. */
+    fun resume() {
+        val s = session ?: return; val now = SystemClock.elapsedRealtime()
+        if (running) return
+        if (phase.value !is ArPhase.Starting) phase.value = ArPhase.Starting("Đang mở camera")
+        try { s.resume(); running = true; wasTracking = false; textureDirty = true; supervisor.started(now) }
+        catch (e: Exception) { note(e); supervisor.startFailed(now) }
+    }
+
+    private fun note(e: Throwable) { lastError = e.javaClass.simpleName + (e.message?.let { ": " + it.take(90) } ?: "") }
+
+    /**
+     * Gọi đều trên luồng chính khi màn hình đo đang mở. [quiet] phải dừng khung vẽ trong lúc đụng tới phiên AR.
+     * Sau khi thử hết các cách mà vẫn không có hình thì báo lỗi rõ ràng thay vì để người dùng chờ.
+     */
+    fun supervise(owner: Context, quiet: (() -> Unit) -> Unit) {
+        val now = SystemClock.elapsedRealtime()
+        if (supervisor.live && phase.value !is ArPhase.Live) { phase.value = ArPhase.Live; if (!planSaved) { planSaved = true; prefs.edit().putString("chay_duoc", plans[supervisor.plan].key).apply() } }
+        when (supervisor.decide(now)) {
+            StartAction.NONE -> Unit
+            StartAction.RETRY -> { trail += "thử lại"; phase.value = ArPhase.Starting("Camera chưa trả hình, đang mở lại"); quiet { halt(); resume() } }
+            StartAction.NEXT_PLAN -> {
+                trail += plans[supervisor.plan - 1].label + ": không có hình"
+                val p = plans[supervisor.plan]; phase.value = ArPhase.Starting("Đang thử cách mở camera ${supervisor.plan + 1}/${plans.size}")
+                quiet { reopen(owner, p) }
+            }
+            StartAction.GIVE_UP -> { trail += plans[supervisor.plan].label + ": không có hình"; quiet { halt() }; phase.value = ArPhase.Failed(reason(), diagnostics()) }
+        }
+    }
+
+    /** Không ghi đè [lastError]: nguyên nhân mở camera hỏng quan trọng hơn lỗi khi dừng. */
+    private fun halt() { running = false; try { session?.pause() } catch (_: Exception) { } }
+
+    /** Tạo phiên mới hoàn toàn cho cấu hình khác. Chỉ xảy ra khi chưa từng có hình, nên không mất mốc nào. */
+    private fun reopen(owner: Context, p: StartPlan) {
+        running = false; try { session?.close() } catch (e: Exception) { note(e) }; session = null
+        try { val s = Session(owner); session = s; apply(s, configs(s), p); resume() } catch (e: Exception) { note(e); supervisor.startFailed(SystemClock.elapsedRealtime()) }
+    }
+
+    /** Người dùng bấm Thử lại sau khi mọi cách đã hỏng. */
+    fun startOver(owner: Context, quiet: (() -> Unit) -> Unit) = quiet {
+        halt(); if (clusters.all.isEmpty()) { try { session?.close() } catch (e: Exception) { note(e) }; session = null }
+        trail.clear(); draws = 0; updates = 0; images = 0; lastError = "không"
+        try { open(owner); if (clusters.all.isNotEmpty()) supervisor = StartSupervisor(1); resume() } catch (e: Exception) { note(e); phase.value = ArPhase.Failed(reason(), diagnostics()) }
+    }
+
+    private fun reason() = when {
+        "CameraNotAvailable" in lastError -> "Máy báo camera đang bận hoặc bị chặn. Đóng các ứng dụng đang dùng camera hay đèn pin, kiểm tra nút tắt camera trong bảng cài đặt nhanh, rồi bấm Thử lại."
+        images == 0 && updates > 0 -> "Camera đã mở nhưng không gửi hình cho ARCore. Khởi động lại máy, cập nhật Google Play Services for AR, rồi bấm Thử lại."
+        else -> "Phiên AR không khởi động được. Bấm Thử lại, hoặc khởi động lại máy."
+    }
+
+    /** Thông tin kỹ thuật để gửi khi báo lỗi. Không chứa dữ liệu dự án. */
+    fun diagnostics(): String {
+        val ar = runCatching { context.packageManager.getPackageInfo("com.google.ar.core", 0).versionName }.getOrNull() ?: "không tìm thấy"
+        return listOf("VTP Measure 3D ${vn.vtp.measure3d.BuildConfig.VERSION_NAME}", "Máy: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})", "Google Play Services for AR: $ar",
+            "Cỡ ảnh máy hỗ trợ: " + sizes.distinct().joinToString { "${it.first}×${it.second}" }.ifEmpty { "không đọc được" }, "Đang dùng: $configText", "Đã thử: " + trail.joinToString(" | ").ifEmpty { "chưa" },
+            "Lượt vẽ $draws, cập nhật $updates, ảnh nhận $images", "Lỗi cuối: $lastError").joinToString("\n")
     }
 
     /** Dừng camera. Neo và hệ tọa độ còn giữ trong bộ nhớ để có thể định vị lại khi quay về. */
-    fun pause() { running = false; session?.pause(); pendingShot?.invoke(Result.failure(IllegalStateException("Đã rời màn hình đo"))); pendingShot = null }
+    fun pause() { halt(); pendingShot?.invoke(Result.failure(IllegalStateException("Đã rời màn hình đo"))); pendingShot = null }
 
     /** Bỏ phiên và mọi neo. Số đo đã lưu trong dự án không bị ảnh hưởng. */
     fun close() { running = false; anchors.values.forEach { it.detach() }; anchors.clear(); clusters.clear(); liveFrameId = null; session?.close(); session = null }
@@ -142,24 +227,26 @@ class ArEngine(private val context: Context) : GLSurfaceView.Renderer {
     /** Lấy ảnh ở khung hình kế tiếp. Gọi lại trên luồng GL; nếu thất bại thì phiên đo vẫn nguyên. */
     fun shoot(done: (Result<Shot>) -> Unit) { shotTries = 0; pendingShot = done }
 
-    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) { GLES20.glClearColor(0.05f, 0.08f, 0.1f, 1f); bg.create(); batch.create(); session?.setCameraTextureName(bg.texture) }
+    override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) { GLES20.glClearColor(0.05f, 0.08f, 0.1f, 1f); bg.create(); batch.create(); textureDirty = true }
     override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) { vw = w; vh = h; GLES20.glViewport(0, 0, w, h); geometryDirty = true }
 
     override fun onDrawFrame(gl: GL10?) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         val s = session ?: return
+        draws++
         if (!running) return
         try {
-            s.setCameraTextureName(bg.texture); checkRotation()
+            if (textureDirty) { s.setCameraTextureName(bg.texture); textureDirty = false }
+            checkRotation()
             if (forget) { forget = false; anchors.values.forEach { it.detach() }; anchors.clear(); clusters.clear(); pipeline.reset() }
             if (geometryDirty) { s.setDisplayGeometry(rotation, vw, vh); geometryDirty = false }
             if (torchDirty) { torchDirty = false; s.configure(s.config.apply { flashMode = if (torch) Config.FlashMode.TORCH else Config.FlashMode.OFF }) }
-            val f = s.update()
+            val f = s.update(); updates++
             bg.draw(f)
             step(s, f)
-        } catch (_: SessionPausedException) {
-        } catch (_: CameraNotAvailableException) { running = false; onFailure("Mất kết nối camera. Tạm dừng rồi mở lại màn hình đo.")
-        } catch (e: Exception) { onFailure("Lỗi khung hình AR (${e.javaClass.simpleName}). Số đo đã chốt vẫn an toàn.") }
+        } catch (e: SessionPausedException) { note(e)
+        } catch (e: CameraNotAvailableException) { note(e); running = false; supervisor.startFailed(SystemClock.elapsedRealtime())
+        } catch (e: Exception) { note(e); onFailure("Lỗi khung hình AR (${e.javaClass.simpleName}). Số đo đã chốt vẫn an toàn.") }
     }
 
     private fun pose(p: Pose) = ArAxes.pose(p.tx().toDouble(), p.ty().toDouble(), p.tz().toDouble(), p.qx().toDouble(), p.qy().toDouble(), p.qz().toDouble(), p.qw().toDouble())
@@ -172,7 +259,7 @@ class ArEngine(private val context: Context) : GLSurfaceView.Renderer {
             if (cam.trackingState == TrackingState.TRACKING) lastAim?.let { a -> clusters.frameFromWorld(pose(cam.pose).t)?.let { matrices(cam); draw(it.inverse(), a) } }
             return
         }
-        lastStep = now; frameNo++
+        lastStep = now; frameNo++; images++; supervisor.frame(SystemClock.elapsedRealtime())
         for ((id, a) in anchors) clusters.update(id, pose(a.pose), a.trackingState == TrackingState.TRACKING)
         val tracking = cam.trackingState == TrackingState.TRACKING
         if (tracking && !wasTracking) relocatedAtNs = now
@@ -219,7 +306,7 @@ class ArEngine(private val context: Context) : GLSurfaceView.Renderer {
         TrackingFailureReason.INSUFFICIENT_FEATURES -> "Bề mặt thiếu chi tiết để bám"
         TrackingFailureReason.CAMERA_UNAVAILABLE -> "Camera đang bị ứng dụng khác dùng"
         TrackingFailureReason.BAD_STATE -> "Bộ định vị gặp trục trặc"
-        else -> "Đang tìm lại vị trí"
+        else -> if (clusters.all.isEmpty()) "Đang nhận biết không gian" else "Đang tìm lại vị trí"
     }
 
     private fun hits(f: Frame, x: Float, y: Float, t: Rigid): List<Hit> = f.hitTest(x, y).mapNotNull { h -> toHit(h, t) }
@@ -297,7 +384,7 @@ class ArEngine(private val context: Context) : GLSurfaceView.Renderer {
     private fun copy(i: Image) = Yuv(i.width, i.height, bytes(i, 0), bytes(i, 1), bytes(i, 2), i.planes[0].rowStride, i.planes[1].rowStride, i.planes[1].pixelStride)
 
     private fun depth(f: Frame): DepthCopy? {
-        if (!depthSupported) return null
+        if (!depthOn) return null
         val i = try { f.acquireDepthImage16Bits() } catch (_: Exception) { return null }
         try {
             val p = i.planes[0]; val b = p.buffer.order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer(); val row = p.rowStride / 2
